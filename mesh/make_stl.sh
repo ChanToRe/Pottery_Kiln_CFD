@@ -1,6 +1,6 @@
 #!/bin/bash
-# 투고본 계산에 쓴 STL 을 생성기로 다시 만들고 mesh/stl/ 과 대조한다.
-# mesh/stl/ 은 덮어쓰지 않는다 (재현 확인용). 결과는 Results/geometry/.
+# STL surfaces of the computations rebuilt with the generators and compared with mesh/stl/
+# - mesh/stl/ not overwritten (reproduction check); output in Results/geometry/
 #
 #   bash mesh/make_stl.sh
 set -eo pipefail
@@ -16,7 +16,7 @@ mkdir -p "$BUILD/rev4"
 
 echo "=== rev4 생성기 (numpy) — 12기"
 "$KILN_PY" "$HERE/generate_rev4.py" "$BUILD/rev4" > "$BUILD/rev4/log.txt"
-sed -n '1p;/검증/,$p' "$BUILD/rev4/log.txt"      # 불량 개수와 기하 검증표
+sed -n '1p;/검증/,$p' "$BUILD/rev4/log.txt"      # number of defects and geometry check table
 
 echo "=== 순수 Python 생성기 — B_L065 와 계단 3종"
 for n in 0 6 12 20; do

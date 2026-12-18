@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """
-2-2c (E-06) CFD 수렴 이력·격자 품질·보존 검사 — 원고에 쓰인 CFD 6 건(정상 3, 비정상 3)의 로그에서.
+Convergence histories, grid quality and conservation of the six CFD computations of the article (3 steady, 3 transient), from their logs
 
     python3 cfd/checks/convergence_summary.py
 
-  있으면 함께: 조밀 격자(Results/checks/grid, 2-2a), C Courant 2(Results/checks/courant/C_co2, 2-2b),
-  조업점(Results/checks/oppoint, 2-2d). 조업점의 에너지%는 막은 화구로 나간 열을 빼고 센 값이다
-  (막은 화구까지 넣은 수지는 summarize_checks.py).
-
-  격자 품질   mesh/<M>/log.checkMesh (셀 수, 최대 종횡비, 비직교도 최대·평균, 최대 skewness, 판정)
-  정상 해     마지막 2,000 회: 변수별 초기 잔차 평균·최대, 질량(화구 유입 − 출구 유출)/유입,
-              에너지 (ṁ cp (T출구 − 외기) + 벽 손실)/발열, 누적 연속방정식 오차, 온도 상한 발동
-  비정상 해   시간 단계별 변수의 첫 풀이 초기 잔차 (45 s 전체의 중앙값·최대),
-              시간 단계 연속방정식 오차(global) 최대, 누적 오차, 최대 Courant 수, 온도 상한 발동
-  잔차 이력   Results/checks/convergence/residuals_<steady|transient>_<M>.csv (보충자료 그림용)
-출력: Results/checks/convergence/summary.txt, convergence.csv
+- Included when present: fine grids (Results/checks/grid), C with Courant 2 (Results/checks/courant/C_co2),
+  operating points (Results/checks/oppoint); energy % of the operating points excludes the heat leaving
+  through the closed part of the firemouth (balance including it: summarize_checks.py)
+- Grid quality  mesh/<M>/log.checkMesh (cells, max aspect ratio, max and mean non-orthogonality, max skewness, verdict)
+- Steady        last 2,000 iterations: mean and max initial residual of each variable, mass (firemouth inflow − outflow)/inflow,
+                energy (ṁ cp (T_outlet − ambient) + wall loss)/heat release, cumulative continuity error, temperature limit activity
+- Transient     initial residual of the first solution of each variable per time step (median and max over 45 s),
+                max time-step continuity error (global), cumulative error, max Courant number, temperature limit activity
+- Residual histories  Results/checks/convergence/residuals_<steady|transient>_<M>.csv (S1 Fig)
+- Output: Results/checks/convergence/summary.txt, convergence.csv
 """
 import csv
 import os
@@ -29,8 +28,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 OUT = os.path.join(ROOT, "Results", "checks", "convergence")
 MODELS = ["A_L065", "B_L065", "C_L065"]
 T_AMB, CP, NAVG = 292.45, 1100.0, 2000
-FIELDS = ["Ux", "Uy", "Uz", "h", "p_rgh", "k", "omega"]          # 정상: k-ω SST
-FIELDS_T = ["Ux", "Uy", "Uz", "h", "p_rgh", "k", "epsilon"]      # 비정상: k-ε
+FIELDS = ["Ux", "Uy", "Uz", "h", "p_rgh", "k", "omega"]          # steady: k-ω SST
+FIELDS_T = ["Ux", "Uy", "Uz", "h", "p_rgh", "k", "epsilon"]      # transient: k-ε
 RES = re.compile(r"Solving for (\w+), Initial residual = ([-\d.e+]+)")
 LINES = []
 
@@ -55,7 +54,7 @@ def mesh_quality(M, log):
 
 
 def steps_of(txt):
-    """[(시각 문자열, 블록 본문)]"""
+    """[(time string, block text)]"""
     parts = re.split(r"^Time = ([\d.e+-]+)$", txt, flags=re.M)
     return [(parts[i], parts[i + 1]) for i in range(1, len(parts) - 1, 2)]
 
@@ -67,7 +66,7 @@ def steady(case, M, tag):
     for t, body in steps:
         r = {"iter": int(t)}
         for f, v in RES.findall(body):
-            if f in FIELDS and f not in r:              # 같은 반복에서 첫 풀이(p_rgh 는 두 번)
+            if f in FIELDS and f not in r:              # first solution within the iteration (p_rgh solved twice)
                 r[f] = float(v)
         rows.append(r)
     write_csv("residuals_steady%s_%s.csv" % (tag, M.rstrip("*")), ["iter"] + FIELDS, rows)
@@ -100,7 +99,7 @@ def transient(case, M):
     gl, co, lim = [], [], []
     for t, body in steps:
         r = {"t_s": float(t)}
-        # 변수별 그 시간 단계의 첫 풀이 (k·omega 는 마지막 PIMPLE 반복에서만 푼다)
+        # first solution of each variable in the time step (k and omega solved only in the last PIMPLE iteration)
         for f, v in RES.findall(body):
             if f in FIELDS_T and f not in r:
                 r[f] = float(v)

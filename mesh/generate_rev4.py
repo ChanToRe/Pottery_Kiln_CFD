@@ -1,11 +1,12 @@
 """
-rev4 STL 생성기 (원 파일명 mesh/build_rev4.py). numpy 가 필요하다.
+rev4 STL generator (needs numpy)
 
-    env/kiln/bin/python mesh/generate_rev4.py [출력디렉터리]
+    env/kiln/bin/python mesh/generate_rev4.py [output_dir]
 
-3 형식(A·B·C) × 소성부 4 길이(2.5·4.5·6.5·8.5 m) = 12 기를 <출력>/stl/ 에 쓰고
-설계표 <출력>/design_matrix.csv 를 남긴다. 기본 출력은 Results/geometry/rev4.
-무엇을 mesh/stl/ 로 옮겨 쓰는지는 mesh/stl_manifest.csv 가 정한다.
+- 3 forms (A, B, C) × 4 ware chamber lengths (2.5, 4.5, 6.5, 8.5 m) = 12 kilns -> <output>/stl/
+- Design table -> <output>/design_matrix.csv
+- Default output: Results/geometry/rev4
+- Files used in mesh/stl/: listed in mesh/stl_manifest.csv
 """
 import os, sys, csv
 import numpy as np
@@ -42,7 +43,7 @@ for r in rows:
     print(f"{r['model']:10s}{r['h_step_m']:6.2f}{r['h_drop_m']:6.2f}{r['L_fire_m']:6.1f}"
           f"{r['L_total_m']:7.2f}{r['stack_height_m']:7.2f}{r['volume_m3']:8.2f}"
           f"{r['AV_ratio']:7.2f}{r['max_hR']:7.3f}{r['open_edges']:7d}")
-# 기하 검증
+# geometry check
 print("\n[검증] 모델      화구바닥  연소부바닥  소성부기점   실측낙차  실측단차")
 for t in TYPES:
     d=cache[f"{t}_L065"]; R=d['rings']; s=d['s']; flo=R[:,64+8,2]

@@ -1,26 +1,27 @@
-# 원고 그림 Fig 1–10 을 한 장씩 합친 판 (PLOS: 가로 7.5 in 이하, 세로 8.75 in 이하, 600 dpi, Times).
-#   env/kiln/bin/Rscript Rscripts/assemble_figures.R      (Rscripts/make_figures.sh graphs 가 부른다)
-#   → Results/figures/assembled/FigN.tif (LZW) · FigN.jpeg (품질 95)
-# 낱장은 Results/figures/ (make_figures.sh 가 만든 것)를 그대로 쓴다. R 이 TIFF 를 읽지 못하므로 R 로 그린 낱장
-# (종단면·연소부 확대·구간 온도 선그래프)은 원래 스크립트를 저장 함수만 바꿔 다시 돌려 PNG 로 받는다(cache/).
-# 낱장은 바깥 칸에만 축이 있어 왼쪽 열은 세로축만큼 넓고 아래 행은 가로축만큼 높다 — 크기 그대로 이어 붙인다.
-# 컬러바는 낱장과 같은 ParaView Jet (rom/colormaps.py _JET), 0–1,200 ℃, 그림 아래에 가로로 그린다.
-# 사용자 지시(2026-11-09) '조각낸 도면들 합쳐진 버전 tif 파일도 제공'. 배치는 투고본 그림을 따른다
-# (열 제목·가로줄·행 제목).
+# Figures Fig 1–10 of the article assembled one by one (PLOS: width ≤ 7.5 in, height ≤ 8.75 in, 600 dpi, Times)
+#   env/kiln/bin/Rscript Rscripts/assemble_figures.R      (called by Rscripts/make_figures.sh graphs)
+#   -> Results/figures/assembled/FigN.tif (LZW), FigN.jpeg (quality 95)
+# - panels taken as written in Results/figures/ by make_figures.sh
+# - R cannot read TIFF: panels drawn in R (section, enlarged fireboxes, segment line graphs) rerun with the
+#   original scripts, only the save function changed, to get PNG (cache/)
+# - axes only on the outer panels (left column wider by the vertical axis, bottom row taller by the horizontal axis);
+#   panels joined at their own size
+# - colour bar: same ParaView Jet as the panels (rom/colormaps.py _JET), 0–1,200 ℃, horizontal below the figure
+# - layout: column titles, horizontal rules, row titles
 suppressMessages({library(grid); library(png); library(here)})
 
 FONT <- "Times New Roman"
 R <- here("Results/figures")
 OUT <- file.path(R, "assembled"); CACHE <- file.path(OUT, "cache")
 dir.create(CACHE, showWarnings = FALSE, recursive = TRUE)
-PT <- 9                                    # 제목 글자 [pt]
-W <- 7.5                                   # 그림 폭 [in]
+PT <- 9                                    # title text [pt]
+W <- 7.5                                   # figure width [in]
 
-# ── R 낱장의 PNG 판 ──────────────────────────────────────────
+# ── PNG versions of the R panels ─────────────────────────────
 local({
     e <- new.env()
     e$tiff <- function(filename, ..., compression = NULL) png(file.path(CACHE, sub("\\.tiff$", ".png", basename(filename))), ...)
-    e$jpeg <- function(filename, ..., quality = NULL) png(tempfile(fileext = ".png"), ...)   # JPEG 는 버린다
+    e$jpeg <- function(filename, ..., quality = NULL) png(tempfile(fileext = ".png"), ...)   # JPEG discarded
     sys.source(here("Rscripts/Fig_Section.R"), envir = e)
     e2 <- new.env()
     e2$ggsave <- function(filename, plot, ..., compression = NULL, quality = NULL) {
@@ -31,11 +32,11 @@ local({
 })
 rd <- function(...) readPNG(file.path(...))
 
-# ── 그리기 도구 ─────────────────────────────────────────────
+# ── drawing tools ───────────────────────────────────────────
 txt <- function(label, x, y, just = "centre", size = PT, ...)
     grid.text(label, x = unit(x, "in"), y = unit(y, "in"), just = just,
               gp = gpar(fontfamily = FONT, fontsize = size, lineheight = 1.0, ...))
-img <- function(a, x, y, w, h)              # (x, y) = 왼쪽 위 [in]
+img <- function(a, x, y, w, h)              # (x, y) = top left [in]
     grid.draw(rasterGrob(a, x = unit(x, "in"), y = unit(y, "in"), width = unit(w, "in"), height = unit(h, "in"),
                          just = c("left", "top"), interpolate = TRUE))
 hline <- function(x0, x1, y) grid.lines(unit(c(x0, x1), "in"), unit(c(y, y), "in"), gp = gpar(lwd = 0.6, col = "grey40"))
@@ -46,7 +47,7 @@ jet <- function(f) {
     s <- do.call(rbind, JET)
     rgb(approx(s[, 1], s[, 2], f)$y, approx(s[, 1], s[, 3], f)$y, approx(s[, 1], s[, 4], f)$y)
 }
-colorbar <- function(xc, y, w = 3.6, h = 0.13) {   # y = 막대 위 [in]
+colorbar <- function(xc, y, w = 3.6, h = 0.13) {   # y = top of the bar [in]
     x0 <- xc - w / 2
     grid.draw(rasterGrob(matrix(jet(seq(0, 1, length.out = 600)), nrow = 1), x = unit(x0, "in"), y = unit(y, "in"),
                          width = unit(w, "in"), height = unit(h, "in"), just = c("left", "top"), interpolate = TRUE))
@@ -68,7 +69,7 @@ out <- function(name, h, fun) {
     cat(sprintf("%-6s %.2f × %.2f in\n", name, W, h))
 }
 
-# 낱장 격자: cols × rows 이름 행렬, 각 열 폭·각 행 높이는 첫 행·첫 열의 실제 픽셀 크기
+# panel grid: cols × rows name matrix; column widths and row heights from the real pixel sizes of the first row and column
 grid_panels <- function(dir, files, s, x0, ytop) {   # s = px/in
     a <- lapply(files, function(f) rd(dir, f)); dim(a) <- dim(files)
     cw <- sapply(seq_len(ncol(files)), function(j) dim(a[[1, j]])[2])
@@ -79,10 +80,10 @@ grid_panels <- function(dir, files, s, x0, ytop) {   # s = px/in
         p <- a[[i, j]]; img(p, xs[j], ys[i], dim(p)[2] / s, dim(p)[1] / s)
     }
     list(xs = xs, ys = ys, cw = cw / s, rh = rh / s, w = sum(cw) / s, h = sum(rh) / s,
-         ax = (cw[1] - cw[min(2, length(cw))]) / s, top = rh[1] / s)  # ax = 왼쪽 열 세로축 폭
+         ax = (cw[1] - cw[min(2, length(cw))]) / s, top = rh[1] / s)  # ax = width of the vertical axis of the left column
 }
 
-# 온도장 그림(Fig 3·6·8): 열 제목, 가로줄, 행 제목, 낱장, 컬러바 [, 아래 선그래프]
+# temperature field figures (Fig 3, 6, 8): column titles, horizontal rule, row titles, panels, colour bar [, line graph below]
 field_fig <- function(name, dir, cols, rows, heads, rlab, s, below = NULL, below_h = 0) {
     files <- outer(rows, cols, function(r, c) paste0(c, "_", r, ".png"))
     probe <- rd(dir, files[1, 1]); probe2 <- rd(dir, files[nrow(files), 1])
@@ -107,7 +108,7 @@ field_fig <- function(name, dir, cols, rows, heads, rlab, s, below = NULL, below
     })
 }
 
-# 3D 형상 그림(Fig 2·4·7): 한 줄, 열 제목
+# 3D geometry figures (Fig 2, 4, 7): one row, column titles
 row_fig <- function(name, dir, files, heads, head = 0.42) {
     a <- lapply(files, function(f) rd(dir, f))
     tw <- sum(sapply(a, function(p) dim(p)[2])); s <- tw / W
@@ -127,7 +128,7 @@ row_fig <- function(name, dir, files, heads, head = 0.42) {
 FORMS <- c("A\nHorizontal firebox, unstepped", "B\nHorizontal firebox, stepped", "C\nVertical firebox, stepped")
 TH <- sprintf("%.1f h", c(53.2, 59.4, 65.6, 71.8, 78.0))
 
-# Fig 1 종단면 + 연소부 A·B·C
+# Fig 1 longitudinal section + fireboxes A, B, C
 local({
     m <- rd(CACHE, "Fig_Section.png"); fb <- lapply(c("A", "B", "C"), function(f) rd(CACHE, paste0("Firebox_", f, ".png")))
     mh <- W * dim(m)[1] / dim(m)[2]; fw <- W / 3; fh <- fw * dim(fb[[1]])[1] / dim(fb[[1]])[2]; head <- 0.40
@@ -147,11 +148,11 @@ row_fig("Fig4", file.path(R, "fig3_length_3d"), sprintf("length_L%03d.png", c(25
 file.copy(file.path(R, "kiln_length/Kiln_Length.tiff"), file.path(OUT, "Fig5.tif"), overwrite = TRUE)
 file.copy(file.path(R, "kiln_length/Kiln_Length.jpeg"), file.path(OUT, "Fig5.jpeg"), overwrite = TRUE)
 field_fig("Fig6", file.path(R, "fig4_length_panels"), c("L25", "L45", "L65", "L85"), paste0("t", 1:5),
-          c("2.5 m", "4.5 m", "6.5 m", "8.5 m"), TH, s = 594, below = "Fig_Segments_Length.png", below_h = 2.8)
+          c("2.5 m", "4.5 m", "6.5 m", "8.5 m"), TH, s = 594, below = "Fig_Segments_Length.png", below_h = 3.0)
 row_fig("Fig7", file.path(R, "fig5_steps_3d"), sprintf("steps_S%02d.png", c(0, 6, 12, 20)),
         c("No steps", "6 steps", "12 steps", "20 steps"))
 field_fig("Fig8", file.path(R, "fig6_steps_panels"), c("S00", "S06", "S12", "S20"), paste0("t", 1:5),
-          c("No steps", "6 steps", "12 steps", "20 steps"), TH, s = 498, below = "Fig_Segments_Steps.png", below_h = 2.8)
+          c("No steps", "6 steps", "12 steps", "20 steps"), TH, s = 498, below = "Fig_Segments_Steps.png", below_h = 3.0)
 for (k in c(9, 10)) {
     src <- c("9" = "Fig_Form", "10" = "Fig_Length")[as.character(k)]
     file.copy(file.path(R, "graphs", paste0(src, ".tiff")), file.path(OUT, sprintf("Fig%d.tif", k)), overwrite = TRUE)

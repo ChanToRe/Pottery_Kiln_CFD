@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""limiter_swap.sh 산출물 요약: CFD 에너지 수지·리미터·국소 최고온도, 보정값, 형식별 연료.
+"""
+Summary of limiter_swap.sh: CFD energy balance, limiter, local maximum temperature, calibration values, fuel of each form
 
     python3 cfd/checks/limiter_summary.py Results/checks/limiter_swap
 """
@@ -11,7 +12,7 @@ OUT = sys.argv[1]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "cfd"))
 import cases as _cases  # noqa: E402
-T_AMB, CP, Q_SRC, N = 292.45, 1100.0, 150.0, 40    # 외기 K, cp J/kgK(thermophysicalProperties), 발열 kW, 마지막 40 표본
+T_AMB, CP, Q_SRC, N = 292.45, 1100.0, 150.0, 40    # ambient K, cp J/kgK (thermophysicalProperties), heat release kW, last 40 samples
 
 
 def series(txt, pat):
@@ -23,7 +24,7 @@ def mean(v):
 
 
 def t_max(case):
-    """마지막 시간 디렉터리의 T 내부장 최댓값과 2,600 K 이상 셀 수."""
+    """Maximum of the internal T field at the last time directory and the number of cells at or above 2,600 K"""
     last = sorted((d for d in os.listdir(case) if re.fullmatch(r"\d+", d)), key=int)[-1]
     t = open(os.path.join(case, last, "T")).read()
     i = t.index("internalField")

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Fig 4·6 낱장 렌더링 라이브러리 — **실제 가마 형상**(STL 중앙면 실루엣) 위에
-**적재 포함 축소모델**의 구간 온도를 칠한다. panels_length.py 가 쓴다.
-(원래 section_real.py. 그 안의 GIF 생성 main 은 원고에 쓰이지 않아 뺐다.)
+Rendering library of the panels of Fig 6 and Fig 8 — segment temperatures of the **reduced-order model with load**
+painted on the **real kiln geometry** (silhouette of the STL centre plane); used by panels_length.py
 
-panels_length.py 가 틀(X0·X1·Z0·Z1·PW·PH)과 색범위(TLO·THI)를 덮어쓴다.
+- frame (X0, X1, Z0, Z1, PW, PH) and colour range (TLO, THI) overridden by panels_length.py
 """
 import math
 import os
@@ -15,29 +14,28 @@ import rom
 import run
 import colormaps as S
 
-# 색표 — 기본은 레인보우(투고본). PALETTE=inferno·jet 로 바꿀 수 있다(수정본은 jet — Fig 2 와 같은 색).
+# colour scale: default rainbow; PALETTE=inferno or jet (jet in the article, same colours as Fig 3)
 CMAP = {"inferno": S.inferno, "jet": S.jet}.get(os.environ.get("PALETTE", ""), S.rainbow)
-# 색범위 [℃] (panels_length.py 가 TLO·THI 로 덮어쓴다)
+# colour range [℃] (overridden by panels_length.py with TLO, THI)
 TLO = float(os.environ.get("TLO", "900"))
 THI = float(os.environ.get("THI", "1200"))
 
-SEG_M = 1.0                       # 소성실 축방향 분할 [m]
-PW, PH = 748, 262                 # 패널 크기 [px] (panels_length.py 가 덮어쓴다)
-# 벽체·지반 표시 깊이 [m]. 0 이면 가마 내부만 그린다(Fig 2 의 CFD 단면과
-# 같은 모양). panels_length.py 는 0 을 쓴다.
+SEG_M = 1.0                       # axial split of the ware chamber [m]
+PW, PH = 748, 262                 # panel size [px] (overridden by panels_length.py)
+# depth of wall and ground shown [m]; 0 = kiln interior only (same shape as the CFD sections of Fig 3);
+# panels_length.py uses 0
 SOIL_D = float(os.environ.get("SOIL_D", "0"))
-X0, X1 = -3.4, 12.0               # 실좌표 범위 [m] (panels_length.py 가 덮어쓴다)
+X0, X1 = -3.4, 12.0               # range of real coordinates [m] (overridden by panels_length.py)
 Z0, Z1 = (-1.45, 4.95) if SOIL_D > 0 else (-0.75, 4.35)
 
 
 def silhouette(model, nb=260, win=0.10):
-    """STL 중앙면에서 바닥·천정 실루엣과 구간 경계를 뽑는다."""
+    """Floor and roof silhouettes and segment boundaries from the STL centre plane"""
     tris = geom.read_stl(os.path.join(geom.STL_DIR, "kiln_%s.stl" % model))["walls"]
     g = geom.extract(model, seg_m=SEG_M)
     xs = [v[0] for t in tris for v in t]
     xa, xb = min(xs), max(xs)
-    # 칸을 서로 겹치게 잡는다. 칸을 좁혀 나누면 바닥 정점만 들어가는 칸이
-    # 생겨 단면이 납작하게 붕괴한다(그 자리에 세로 줄무늬가 남는다).
+    # overlapping bins; narrower bins leave some with floor vertices only, collapsing the section (vertical stripes)
     prof = []
     for i in range(nb):
         c = xa + (xb - xa) * (i + 0.5) / nb
@@ -61,11 +59,11 @@ def silhouette(model, nb=260, win=0.10):
 
 
 def build_codes(model):
-    """픽셀마다 (구간, 기체/고체, 깊이 인덱스) 를 미리 굳힌다.
+    """(segment, gas/solid, depth index) of every pixel fixed beforehand
 
-    형상은 프레임마다 안 바뀌므로 한 번만 계산한다. 고체 깊이는 경계를
-    촘촘히 표본해 원반을 찍는 방식(거리 변환)으로 구한다 — 픽셀마다
-    전 경계를 훑으면 너무 느리다.
+    - geometry does not change between frames -> computed once
+    - solid depth by stamping discs along densely sampled boundaries (distance transform);
+      scanning all boundaries for every pixel would be too slow
     """
     prof, zone_at, g = silhouette(model)
     zones = ["stoke", "comb"] + g["ware_keys"] + ["flue"]
@@ -84,13 +82,12 @@ def build_codes(model):
     OUT = len(zones) * 64
     codes = [OUT] * (PW * PH)
 
-    # 1) 기체공간
+    # 1) gas space
     inside = [[False] * PH for _ in range(PW)]
     px = [p[0] for p in prof]
     for i in range(PW):
         x = X0 + (i + 0.5) / sx
-        # 최근접 구간을 쓰면 표본 간격이 픽셀보다 굵은 곳에서 세로 줄이 생긴다.
-        # 바닥·천정을 선형보간해 메운다.
+        # nearest segment would leave vertical stripes where sampling is coarser than a pixel -> floor and roof interpolated linearly
         if x < px[0] or x > px[-1]:
             continue
         j2 = 0
@@ -107,7 +104,7 @@ def build_codes(model):
                 codes[j * PW + i] = zi * 64
                 inside[i][j] = True
 
-    # 2) 고체 — 경계에서 원반 찍기 (거리 변환). SOIL_D=0 이면 생략.
+    # 2) solid — discs stamped from the boundary (distance transform); skipped when SOIL_D=0
     if SOIL_D <= 0:
         return codes, zones, g, prof, zone_at, depth_of
     dist = [1e9] * (PW * PH)
@@ -149,11 +146,10 @@ BG = (252, 252, 253)
 
 
 def palette(k, zones, depth_of=None):
-    """구간별 색표. 고체는 **깊이에 따라 배경색으로 흐려진다.**
+    """Colour of each segment; solids **fade into the background with depth**
 
-    지반 1 m 를 그대로 칠하면 바깥이 지중온도(15 ℃)라 색표의 검정 쪽으로 가
-    가마 둘레가 검은 덩어리가 된다. 벽면 근처의 열파만 보이면 되므로
-    깊이 비율만큼 배경과 섞는다.
+    - 1 m of ground painted as it is would reach the ground temperature (15 ℃) at the outside, the dark end of the scale,
+      leaving a black mass around the kiln; only the heat wave near the wall matters -> mixed with the background by depth ratio
     """
     pal = [bytes(BG)] * (len(zones) * 64 + 1)
     names = [nm for nm, _ in rom.build_nodes(k.geo)]
@@ -169,7 +165,7 @@ def palette(k, zones, depth_of=None):
         for di in range(min(st.n, 62)):
             c = CMAP((st.T[di] - 273.15 - TLO) / (THI - TLO))
             if dd is not None and SOIL_D > 0:
-                w = min(1.0, max(0.0, dd[di] / SOIL_D)) ** 0.7   # 배경 혼합비
+                w = min(1.0, max(0.0, dd[di] / SOIL_D)) ** 0.7   # background mixing ratio
                 c = tuple(int(c[q] + (BG[q] - c[q]) * w) for q in range(3))
             pal[zi * 64 + 1 + di] = bytes(c)
     return pal, node_of

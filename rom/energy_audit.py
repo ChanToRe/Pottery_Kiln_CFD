@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """
-축소모델 78 h 에너지 수지와 복사 몫 (2-2f E-10, 2-2g E-12). 모델 식은 바꾸지 않는다 —
-rom.Kiln.step 과 같은 계산을 하면서 열 흐름을 갈래별로 적는다.
+78 h energy balance of the reduced-order model and radiative shares
 
-    python3 energy_audit.py            (rom/ 에서)
+- Model equations unchanged: same computation as rom.Kiln.step, heat flows recorded by path
 
-대상: 형식 B (보정 형식), 소성실 1 m 분할, 역산 φ(t) (Results/rom/rom_phi.csv), 발열 일정 각주 4.
-  수지    투입(발열 적분) = 배기 엔탈피 + 벽·바닥·지반 축열 증가 + 지중 경계(15 ℃) 유출
-          + 적재물 축열 증가 + 기체 노드 축열(준정상이라 0) — 닫힘 %.
-  복사 몫  기체 → 벽 표면 열류를 대류(h_c)·복사(h_r = εσ(T²+Ts²)(T+Ts)) 계수 비로 나눔.
-          기체 → 적재물도 같게. 구간 사이 축방향 복사 교환(C_ax 항)은 따로 적분.
-  직렬 저항 (E-12) 시각별로 표면 열저항 1/(h_c+h_r)·1/h_c 와 벽 전도 저항 th/k(0.35 m),
-          축열 침투 깊이 √(αt) 를 비교.
-출력: Results/rom/energy_audit.txt, energy_audit_series.csv
+    python3 energy_audit.py            (in rom/)
+
+- Case: form B (calibration form), ware chamber split into 1 m, back-calculated φ(t) (Results/rom/rom_phi.csv),
+  heat release schedule (footnote 4 of the report)
+- Balance        input (integrated heat release) = exhaust enthalpy + storage increase in walls, floor and ground
+                 + outflow at the ground boundary (15 ℃) + storage increase in the load + gas nodes (0, quasi-steady) -> closure %
+- Radiative share  gas -> wall surface heat flow split by the ratio of the convective (h_c) and radiative
+                 (h_r = εσ(T²+Ts²)(T+Ts)) coefficients; gas -> load likewise;
+                 axial radiative exchange between zones (C_ax term) integrated separately
+- Series resistances  surface resistance 1/(h_c+h_r), 1/h_c vs wall conduction resistance th/k (0.35 m) over time,
+                 and penetration depth of storage √(αt)
+- Output: Results/rom/energy_audit.txt, energy_audit_series.csv
 """
 import csv
 import math
@@ -31,7 +34,7 @@ MODEL = "B_L065"
 
 
 class AuditKiln(rom.Kiln):
-    """step 을 rom.Kiln.step 과 같은 순서·식으로 하되 갈래별 열류를 돌려준다."""
+    """step in the same order and equations as rom.Kiln.step, returning the heat flows by path"""
 
     def step(self, dt, Q, phi):
         T, mdot, hc = self._solve_field(Q, phi, dt)
@@ -58,7 +61,7 @@ class AuditKiln(rom.Kiln):
                 a["ware_rad"] += q * hrw / (hcw + hrw)
             wr = self.rad_w[i]
             net = self.C_ax * (sum(wr) * T[i] ** 4 - sum(wr[j] * T[j] ** 4 for j in range(n)))
-            a["axial"] += max(net, 0.0)          # 내보내는 쪽만 더한다 = 구간 사이 복사 교환량
+            a["axial"] += max(net, 0.0)          # outgoing side only = radiative exchange between zones
         self.T, self.mdot = T, mdot
         self.t += dt
         a["exh"] = mdot * rom.CP_AIR * (T[-1] - self.T_amb)
@@ -95,7 +98,7 @@ def main():
                                    R_wall=rom.WALL["th"] / rom.WALL["k"], depth_m=math.sqrt(alpha * k.t)))
     dE_wall = sum(st.stored(k.T_amb) for st in k.stacks.values()) - E0_wall
     dE_ware = sum(w.stored(k.T_amb) for w in k.ware) - E0_ware
-    # 지중 경계 유출은 T_FAR(15 ℃) 기준이고 축열은 외기(19.3 ℃) 기준이라, 처음부터 경계로 드는 열이 있다.
+    # ground boundary outflow relative to T_FAR (15 ℃), storage relative to ambient (19.3 ℃) -> heat enters the boundary from the start
     to_wall = tot["wall_conv"] + tot["wall_rad"]
     to_ware = tot["ware_conv"] + tot["ware_rad"]
     G = 1e9

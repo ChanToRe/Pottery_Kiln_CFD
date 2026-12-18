@@ -1,8 +1,8 @@
 #!/bin/bash
-# 축소모델 전 분석. 보정은 정상상태 CFD 로그(cases/*_steady/log.solver)를 읽는다.
-# 정상 CFD 를 다시 풀지 않았으면 Results/logs/cases/*_steady/log.solver.xz (보관본)를 읽는다.
+# All analyses of the reduced-order model; calibration reads the steady CFD logs (cases/*_steady/log.solver)
+# - steady CFD not solved again: archived Results/logs/cases/*_steady/log.solver.xz
 #
-#   bash rom/run_rom.sh            (약 1시간 반, 3단계는 병렬)
+#   bash rom/run_rom.sh            (about 1.5 h; step 3 in parallel)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 OUT=../Results/rom

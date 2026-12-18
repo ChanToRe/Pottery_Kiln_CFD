@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-1,000 ℃ 면 침투의 원고 지표: 45 s 까지 도달한 최대 거리 (결정 K22).
+Penetration of the 1,000 ℃ isotherm as reported in the article: maximum distance reached within 45 s
 
-C 형식은 선단이 나아갔다 물러났다 사라지기를 되풀이해 한 시각의 값이 병렬 분할에 따라
-크게 갈린다(README §6-3). 그래서 시각을 정하지 않고 계산 끝까지의 최댓값을
-쓰고, 분할만 다른 판(본계산 6 분할 + cfd/run_transient_np.sh)의 범위를 함께 낸다.
+- In form C the front advances, retreats and vanishes repeatedly, so the value at one time differs
+  strongly between parallel decompositions -> maximum up to the end of the computation instead of a fixed time,
+  with the range over the runs that differ only in decomposition (base run with 6 + cfd/run_transient_np.sh)
 
     python3 cfd/post/penetration_max.py
 
-입력: Results/cfd/flame_penetration.csv (본계산), Results/cfd/np/flame_penetration_np.csv (재현판)
-출력: Results/cfd/flame_penetration_max.csv
+- Input: Results/cfd/flame_penetration.csv (base run), Results/cfd/np/flame_penetration_np.csv (other decompositions)
+- Output: Results/cfd/flame_penetration_max.csv
 """
 import csv
 import os
@@ -23,7 +23,7 @@ SOURCES = [(os.path.join(CFD, "flame_penetration.csv"), "np6"),
 
 
 def runs():
-    """{(형식, 판): 최대 x} — 판 이름은 'np6' 처럼 분할 수."""
+    """{(form, run): maximum x}; run named by the number of subdomains, e.g. 'np6'"""
     out = {}
     for path, tag in SOURCES:
         if not os.path.exists(path):

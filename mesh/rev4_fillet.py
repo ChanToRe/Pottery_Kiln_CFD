@@ -1,25 +1,22 @@
 """
-백제 한성기 중부지역 토기가마 요인설계 모델러 (축방향 연장 방식)
-(원 파일명 mesh/kiln_gen2.py 에서 rev4 생성기가 쓰는 fillet_path 만 옮겼다)
+Fillet path of the kiln centre line (fillet_path, used by the rev4 generator)
 
-핵심 설계원칙:
-  단면 제원(폭·고)과 화구부·연도부 형상을 '절대 호장(arclength)' 기준으로 정의한다.
-  따라서 소성부 길이만 늘어나고 유입부/유출부 형상은 모든 모델에서 동일하다.
-  -> 길이 효과가 다른 형상 요인과 교락되지 않는다.
-
-중심선은 직선 + 원호 필렛으로 구성하여 곡률(1/R)을 명시적으로 통제한다.
-  자기교차 방지조건: 천장고 H < 곡률반경 R  (실제로는 H/R < 0.7 유지)
+- Section dimensions (width, height) and the firemouth and flue shapes defined by absolute arc length
+  -> only the ware chamber length changes; inlet and outlet identical in all models
+  -> length effect not confounded with other geometrical factors
+- Centre line: straight segments + circular fillets, curvature (1/R) controlled explicitly
+  - no self-intersection: roof height H < radius of curvature R (H/R < 0.7 kept)
 """
 import numpy as np
 
-DS = 0.02   # 중심선 샘플 간격 (m)
+DS = 0.02   # centre line sampling interval (m)
 
 
-# ---------------------------------------------------------------- 필렛 경로 --
+# ---------------------------------------------------------------- fillet path --
 def fillet_path(pts, radii):
-    """직선 폴리라인 + 꼭짓점 원호 필렛 -> (P, kappa) 등간격 샘플"""
+    """Straight polyline + circular fillets at the vertices -> (P, kappa) at equal intervals"""
     pts = [np.asarray(p, float) for p in pts]
-    segs = []          # ('L', A, B) 또는 ('A', center, R, a0, a1, sign)
+    segs = []          # ('L', A, B) or ('A', center, R, a0, a1, sign)
     cur = pts[0]
     for i in range(1, len(pts) - 1):
         A, B, C = pts[i - 1], pts[i], pts[i + 1]
@@ -27,8 +24,8 @@ def fillet_path(pts, radii):
         u = (A - B) / np.linalg.norm(A - B)
         v = (C - B) / np.linalg.norm(C - B)
         cosang = np.clip(u @ v, -1, 1)
-        th = np.arccos(cosang)                 # 두 변 사이 끼인각
-        if th > np.pi - 1e-6 or R <= 0:        # 거의 일직선
+        th = np.arccos(cosang)                 # angle between the two segments
+        if th > np.pi - 1e-6 or R <= 0:        # nearly straight
             continue
         t = R / np.tan(th / 2)
         T1, T2 = B + u * t, B + v * t

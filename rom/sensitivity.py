@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """
-2단계 민감도 (수정 계획 2-2e·h·i·j·k·l·m·n) — 가정을 바꿔도 형식·길이·계단의 '차이'가 유지되는가.
+Sensitivity — do the differences between forms, lengths and steps hold when the assumptions change?
 
-경우마다 매개변수를 바꾸고 φ(t) 를 형식 B 로 다시 역산한 뒤(run.fit_phi), 아홉 가마
-(형식 A·B·C, 길이 2.5·4.5·8.5 m, 계단 6·12·20) 의 연료와 78 h 온도(가스·기물)를 efficiency.demand 로
-낸다. '화구 개구' 와 '경사(φ 고정)' 경우는 역산하지 않고 기준 φ(Results/rom/rom_phi.csv)를 쓴다.
+- Each case: parameter changed, φ(t) back-calculated again on form B (run.fit_phi), then fuel and 78 h
+  temperatures (gas, ware) of nine kilns (forms A, B, C; lengths 2.5, 4.5, 8.5 m; 6, 12, 20 steps) by efficiency.demand
+- 'firemouth opening' and 'slope (φ fixed)' cases: no back-calculation, base φ (Results/rom/rom_phi.csv)
+- With φ back-calculated, the fuel of B_L065 is by construction the schedule total (3,600 kg)
+  (the back-calculation fits B to the measured heating curve) -> differences to the other kilns and φ examined
 
-φ 를 다시 역산하는 경우 B_L065 의 연료는 구성상 언제나 일정표 총량(3,600 kg)이다 — 역산이
-B 를 실측 승온곡선에 맞추기 때문이다. 그런 경우에는 다른 가마와의 차이와 φ 를 본다.
-
-    python3 sensitivity.py            경우들을 병렬로 돌린다 (끝난 경우는 건너뛴다)
-    python3 sensitivity.py --summary  결과만 다시 모은다
-출력: Results/rom/sensitivity/<경우>.json, Results/rom/sensitivity.txt, sensitivity_cases.csv
+    python3 sensitivity.py            cases in parallel (finished cases skipped)
+    python3 sensitivity.py --summary  results collected again only
+- Output: Results/rom/sensitivity/<case>.json, Results/rom/sensitivity.txt, sensitivity_cases.csv
 """
 import csv
 import json
@@ -31,12 +30,12 @@ STEPS = ["B_L065_S6", "B_L065_S12", "B_L065_S20"]
 MODELS = FORMS + ["B_L025", "B_L045", "B_L085"] + STEPS
 SLOPE0 = 15.0
 
-# (id, 계획 항목, 설명, 설정). 설정 키:
-#   rom      rom 모듈 상수 {이름: 값} (WALL_th 는 rom.WALL["th"])
-#   refit    φ 다시 역산 (기본 True)
-#   phi_mul  기준 φ 에 곱함 (refit=False 와 함께)
-#   curve_dT 목표 곡선 온도 오프셋 [K], curve_dt 시간 오프셋 [h]
-#   slope    소성실 경사 [°] → 연돌고 H 만 바꾼다 (A_hot·h 보정은 15° CFD 그대로)
+# (id, plan item, description, settings); setting keys:
+#   rom      constants of the rom module {name: value} (WALL_th = rom.WALL["th"])
+#   refit    back-calculate φ again (default True)
+#   phi_mul  multiplier of the base φ (with refit=False)
+#   curve_dT temperature offset of the target curve [K], curve_dt time offset [h]
+#   slope    slope of the ware chamber [°] -> only the stack height H changes (A_hot, h calibration from the 15° CFD)
 CASES = [
     ("base", "기준", "기준 (φ 다시 역산 — 2-1d 와 같아야 한다)", {}),
     ("hexp05", "2-2e", "대류 지수 0.8 → 0.5", {"rom": {"H_EXP": 0.5}}),
@@ -66,11 +65,11 @@ CASES = [
     ("slp10f", "2-2n", "경사 15° → 10° (φ 고정)", {"slope": 10.0, "refit": False}),
     ("slp20f", "2-2n", "경사 15° → 20° (φ 고정)", {"slope": 20.0, "refit": False}),
 ]
-T4_HOURS = [48, 54, 60, 66, 72, 77]      # 〈표 4〉 측정 시각 가운데 소성 중후반
+T4_HOURS = [48, 54, 60, 66, 72, 77]      # measuring times of Table 4 of the report, middle and late firing
 
 
 def dH_slope(model, deg):
-    """경사를 바꿀 때 연돌고 변화. 소성부는 경사를 따라 (L + 0.30) m (geom.extract 의 x_P1)."""
+    """Change of the stack height with the slope; ware chamber (L + 0.30) m along the slope (x_P1 of geom.extract)"""
     L = int(model.split("_L")[1][:3]) / 10.0
     return (L + 0.30) * (math.sin(math.radians(deg)) - math.sin(math.radians(SLOPE0)))
 
@@ -85,7 +84,7 @@ def apply(cfg):
         else:
             setattr(rom, k, v)
         if k == "LOAD_FRAC":
-            run.FIT_LOAD_FRAC = v           # 역산도 같은 적재로 (run.py 주석 N-52)
+            run.FIT_LOAD_FRAC = v           # back-calculation with the same load (see run.py)
         if k == "BLOCK_FRAC":
             run.FIT_BLOCK_FRAC = v
     if "slope" in cfg:
@@ -99,7 +98,7 @@ def apply(cfg):
 
 
 def table4_run(fit, sched):
-    """형식 B 를 φ(t) 로 전진시키며 〈표 4〉 측정 시각의 소성실 앞·뒤 구간 온도를 잰다."""
+    """Form B run forward with φ(t); temperatures of the front and rear segments at the measuring times of Table 4 of the report"""
     import calibrate
     import rom
     import run
@@ -129,7 +128,7 @@ def work(case):
     import efficiency
     import rom
     import run
-    sched = rom.load_schedule(run.SCHED)          # 발열량을 바꾼 뒤에 읽어야 한다 (kg × LHV)
+    sched = rom.load_schedule(run.SCHED)          # read after the heating value is changed (kg × LHV)
     ts, Ts = run.load_curve()
     ts = [t + cfg.get("curve_dt", 0.0) * 3600.0 for t in ts]
     Ts = [T + cfg.get("curve_dT", 0.0) for T in Ts]
@@ -159,14 +158,14 @@ def work(case):
     return cid, "완료"
 
 
-# ── 요약 ─────────────────────────────────────────────────
+# ── summary ──────────────────────────────────────────────────
 RANGES = [(1000, 1100), (950, 1100), (1000, 1150), (1000, 1200)]
 
 
 def metrics(r):
     M = r["models"]
     f = dict((m, M[m]["fuel"]) for m in M)
-    ware = lambda m: M[m]["gas"][1:-1]            # 소성실 구간 (연소실·연도 제외)
+    ware = lambda m: M[m]["gas"][1:-1]            # ware chamber segments (firebox and flue excluded)
     d = dict(
         phi_last=r["phi"][-1]["phi"],
         fuel_A=f["A_L065"], fuel_B=f["B_L065"], fuel_C=f["C_L065"],
@@ -209,7 +208,7 @@ def summary():
             r["item"], r["label"], d["phi_last"], d["fuel_A"], d["fuel_B"], d["dA"], d["dC"],
             d["span"], d["lam_min"], sp, pk, st,
             ("  ※ " + ",".join(d["notes"])) if d["notes"] else ""))
-    # 2-2m 차이의 범위
+    # range of the differences
     L.append("\n2-2m 구성 간 차이의 범위 (위 %d 경우의 최소–최대)" % len(rows))
     def rng(key, sub=None):
         v = [(d[key][sub] if sub else d[key]) for _, d in rows]
@@ -225,7 +224,7 @@ def summary():
     L.append("  형식 연료 순서 A < C < B 가 유지된 경우: %d / %d" % (sum(order), len(order)))
     mono = [all(d["spread"][LENGTHS[i]] < d["spread"][LENGTHS[i + 1]] for i in range(3)) for _, d in rows]
     L.append("  앞뒤차가 길이에 따라 커지는 경우: %d / %d" % (sum(mono), len(mono)))
-    # 2-2i 소성 범위 판정 (기준 경우)
+    # firing band check (base case)
     base = next((r for r, _ in rows if r["id"] == "base"), None)
     if base:
         L.append("\n2-2i 소성 범위 판정 — 기준 경우, 78 h, 소성실 1 m 구간 중 범위 안에 드는 구간 수 (가스 / 기물)")
@@ -243,7 +242,7 @@ def summary():
             g, w = base["models"][m]["gas"][1:-1], base["models"][m]["ware"][1:-1]
             L.append("  %s 78 h 가스 %s | 기물 %s ℃" % (m, " ".join("%.0f" % x for x in g),
                                                       " ".join("%.0f" % x for x in w)))
-    # 2-2l 〈표 4〉 대조
+    # comparison with Table 4 of the report
     if base and "table4" in base and os.path.exists(TABLE4):
         meas = dict((float(r["t_h"]), r) for r in csv.DictReader(l for l in open(TABLE4) if not l.startswith("#")))
         L.append("\n2-2l 〈표 4〉 대조 — 형식 B, 기준 φ. 측점 A = 소성실 맨 앞, D = 맨 뒤 구간으로 **가정**했다 (보고서에 위치가 없다)")

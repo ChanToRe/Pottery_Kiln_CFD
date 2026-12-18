@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """
-대류계수를 억지로 키우면 연료가 움직이는가 — 원고 Discussion 의 "대류계수를
-4배로 올려도 연료 변화 0.05 %" 시험을 현재 설정으로 다시 한다.
+Does a forced increase of the convective coefficient change the fuel?
 
-투고본의 0.05 % 는 2026-08-09 에 B_L065_S2(2단 시험 형상), h_ref 5.88, 그때의
-보정·φ 로 계산한 값이다 (reference/rom/h_sensitivity_2026-08-09_old.txt). 그 스크립트는
-남아 있지 않아, 같은 시험을 투고본 최종 설정(B_L065 와 계단 3종, rom_phi.csv)으로
-새로 짰다. 따라서 수치는 원고의 0.05 % 와 같지 않을 수 있다.
+- Test of the Discussion (convective coefficient raised fourfold; change in fuel 0.07 % in the article)
+- Settings: B_L065 and the three step variants, rom_phi.csv
 
-    python3 h_sensitivity.py        → Results/rom/h_sensitivity.txt
+    python3 h_sensitivity.py        -> Results/rom/h_sensitivity.txt
 """
 import os
 

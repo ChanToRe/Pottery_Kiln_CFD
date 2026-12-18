@@ -1,14 +1,14 @@
 #!/bin/bash
-# Python·R 환경을 env/ 아래에 만든다 (micromamba, conda-forge). OpenFOAM·ParaView 는 따로 설치한다 (README).
-#   env/kiln  python 3.11 + numpy                     → mesh/generate_rev4.py
-#             R 4.3.3 + ggplot2 patchwork here png jpeg → Rscripts/*.R          (약 1.5 GB)
-#   env/doc   python 3.11 + openpyxl 3.1.5            → Rscripts/make_supporting.py (S1–S8 Table)
+# Python and R environments under env/ (micromamba, conda-forge); OpenFOAM and ParaView installed separately (README)
+#   env/kiln  python 3.11 + numpy                     -> mesh/generate_rev4.py
+#             R 4.3.3 + ggplot2 patchwork here png jpeg -> Rscripts/*.R          (about 1.5 GB)
+#   env/doc   python 3.11 + openpyxl 3.1.5            -> Rscripts/make_supporting.py (S1–S8 Table)
 #
-#   bash setup_env.sh            env/kiln 은 잠금 파일(kiln-explicit.txt)대로 — 하위 의존성까지 같은 판
-#   bash setup_env.sh --solve    주요 패키지 판만 고정하고 나머지는 conda 가 고른다
+#   bash setup_env.sh            env/kiln from the lock file (kiln-explicit.txt), all dependencies at the same versions
+#   bash setup_env.sh --solve    main packages pinned, the rest chosen by conda
 #
-# R 그래프가 바이트 단위로 같으려면 cairo·freetype·fontconfig·libtiff·pango 까지 같은 판이어야 하므로
-# 잠금 파일을 기본으로 쓴다 (linux-64). 축소모델·CFD 후처리는 시스템 python3 (표준 라이브러리만)으로 돈다.
+# - lock file by default (linux-64): byte-identical R graphs need the same cairo, freetype, fontconfig, libtiff and pango
+# - reduced-order model and CFD post-processing run with the system python3 (standard library only)
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MM="${MICROMAMBA:-$(command -v micromamba || echo "$HOME/.local/bin/micromamba")}"

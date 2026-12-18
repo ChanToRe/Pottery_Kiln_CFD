@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """
-2-2 CFD 검증 케이스를 만든다 (풀지는 않는다 — cfd/checks/run_checks.sh 가 case_queue.py 로 푼다).
+Set up the CFD check cases (not solved here — cfd/checks/run_checks.sh solves them with case_queue.py)
 
-  grid     2-2a 격자 독립성 (E-04). 배경 격자 0.1 m → 0.0707 m (세 방향 √2 배, 표면 세분 1 단계 그대로).
-           정상 3 + 비정상 3. 사전은 cases/ 의 정상·비정상 케이스 그대로, 격자만 다르다.
-  courant  2-2b 시간 간격 (E-05). 세 형식의 비정상을 maxCo 10 → 2 로.
-  oppoint  2-2d 조업점 (E-08). 정상 케이스에서 화구를 좁히고(바닥 가운데 정사각 개구, 나머지는 벽)
-           발열률을 바꾼다. 개구율 φ·발열률은 축소모델 역산(Results/rom/rom_phi.csv)의 세 구간:
-           40–45 h (81.7 kW, φ 0.231), 50–52 h (245 kW, φ 0.229), 52–78 h (448.9 kW, φ 0.070).
-           출발장은 같은 형식의 정상 보정 해(cases/<형식>_steady 마지막 시각)를 mapFields 로 옮긴다.
-           세 형식 모두 온도 상한 270–2,600 K 를 둔다(비정상과 같게, K21) — 걸린 셀 수를 보고한다.
+  grid     grid independence: background grid 0.1 m -> 0.0707 m (√2 in each direction, one surface refinement level as before);
+           3 steady + 3 transient; dictionaries as in the steady and transient cases of cases/, only the grid differs
+  courant  time step: transient of the three forms with maxCo 10 -> 2
+  oppoint  operating points: steady cases with a narrowed firemouth (square opening at the centre of the floor, rest wall)
+           and other heat release rates; opening ratio φ and heat release from three intervals of the back-calculation
+           of the reduced-order model (Results/rom/rom_phi.csv):
+           40–45 h (81.7 kW, φ 0.231), 50–52 h (245 kW, φ 0.229), 52–78 h (448.9 kW, φ 0.070)
+           - initial field: steady calibration solution of the same form (last time of cases/<form>_steady), via mapFields
+           - temperature limit 270–2,600 K for all three forms (as in the transient runs); number of limited cells reported
 
     python3 cfd/checks/setup_checks.py [grid] [courant] [oppoint]
-결과 케이스: Results/checks/{grid,courant,oppoint}/...
+- Cases: Results/checks/{grid,courant,oppoint}/...
 """
 import csv
 import os
@@ -31,9 +32,9 @@ import meshtools  # noqa: E402
 import cases  # noqa: E402
 
 MODELS = ["A_L065", "B_L065", "C_L065"]
-REFINE = 2 ** 0.5               # 배경 격자 세 방향 √2 배 (B·C 106×26×44 → 150×37×62, A 106×26×40 → 150×37×57)
-OP_SEGMENTS = [(40.0, "q082"), (50.0, "q245"), (52.0, "q449")]   # rom_phi.csv 의 t0_h
-FACE = 0.05                     # 화구 면 크기 (배경 0.1 m, 표면 세분 1 단계)
+REFINE = 2 ** 0.5               # background grid √2 in each direction (B, C 106×26×44 -> 150×37×62; A 106×26×40 -> 150×37×57)
+OP_SEGMENTS = [(40.0, "q082"), (50.0, "q245"), (52.0, "q449")]   # t0_h of rom_phi.csv
+FACE = 0.05                     # firemouth face size (background 0.1 m, one surface refinement level)
 
 LIMIT_T = """
 limitT
@@ -48,7 +49,7 @@ limitT
 
 
 def sh(cmd, cwd):
-    """OpenFOAM 환경을 읽고 명령을 돌린다."""
+    """Run a command in the OpenFOAM environment"""
     full = 'source "%s/paths.sh" && kiln_openfoam && %s' % (ROOT, cmd)
     r = subprocess.run(["bash", "-c", full], cwd=cwd, capture_output=True, text=True)
     if r.returncode:
@@ -58,7 +59,7 @@ def sh(cmd, cwd):
 
 
 def copy_case(src, dst, mesh_from=None):
-    """사전(0, constant, system)만 복사한다. 격자는 mesh_from (기본: src) 의 polyMesh."""
+    """Copy the dictionaries only (0, constant, system); grid: polyMesh of mesh_from (default: src)"""
     if os.path.exists(dst):
         shutil.rmtree(dst)
     os.makedirs(dst)
@@ -82,7 +83,7 @@ def sub(path, pat, rep, count=1):
     open(path, "w").write(new)
 
 
-# ── 2-2a 격자 ─────────────────────────────────────────────
+# ── grid ─────────────────────────────────────────────────────
 def setup_grid():
     for M in MODELS:
         mesh = os.path.join(OUT, "grid", "mesh", M)
@@ -105,7 +106,7 @@ def setup_grid():
             copy_case(cases.case_dir(kind, M), os.path.join(OUT, "grid", kind, M), mesh_from=mesh)
 
 
-# ── 2-2b C 시간 간격 ──────────────────────────────────────
+# ── time step of C ───────────────────────────────────────────
 def setup_courant():
     for t in "ABC":
         dst = os.path.join(OUT, "courant", t + "_co2")
@@ -114,7 +115,7 @@ def setup_courant():
         print("Courant %s_co2: maxCo 2" % t)
 
 
-# ── 2-2d 조업점 ───────────────────────────────────────────
+# ── operating points ─────────────────────────────────────────
 def rom_phi():
     rows = {}
     for r in csv.DictReader(open(os.path.join(ROOT, "Results", "rom", "rom_phi.csv"))):
@@ -123,7 +124,7 @@ def rom_phi():
 
 
 def _block(t, key):
-    """경계 블록 'key { … }' 의 (시작, 끝) — 없으면 None."""
+    """(start, end) of a boundary block 'key { … }'; None if absent"""
     m = re.search(r"^(\s*)%s\s*\n\s*\{" % key, t, re.M)
     if not m:
         return None
@@ -137,9 +138,12 @@ def _block(t, key):
 
 
 def fix_fields(field_path, base_path, name="stokeBlock"):
-    """createPatch(v2312)는 필드 파일을 고치지 않는다. 옮겨 온 장(mapFields)의 inlet 블록은 면 수가
-    바뀌었으므로 원래 케이스 0/ 의 inlet 블록(균일값)으로 바꾸고, name 블록은 원래 walls 블록을
-    이름만 바꿔 넣는다 — 막은 화구는 벽과 같은 경계조건(벽 0.35 m · 외부 열전달)이다."""
+    """createPatch (v2312) does not edit the field files
+
+    - inlet block of the mapped field (mapFields): face count changed -> replaced by the inlet block of the original case 0/ (uniform values)
+    - name block: the original walls block under the new name
+      (closed part of the firemouth = same boundary condition as the wall: 0.35 m wall, external heat transfer)
+    """
     txt = open(field_path).read()
     base = open(base_path).read()
     bi, bw = _block(base, "inlet"), _block(base, "walls")
@@ -163,8 +167,8 @@ def setup_oppoint():
             ph, q = phi[t0]
             dst = os.path.join(OUT, "oppoint", "%s_%s" % (M, tag))
             copy_case(src, dst)
-            # 개구: 화구 바닥 가운데의 거의 정사각인 직사각형. 실제 면 중심으로 면적을 세어
-            # 목표 φ·A_in 에 가장 가까운 것을 고른다 (가로·세로 면 수 차이 1 이하).
+            # opening: nearly square rectangle at the centre of the firemouth floor; area counted from the real face centres,
+            # the one closest to the target φ and A_in chosen (face counts across and along differ by at most 1)
             target = ph * A_in
             z0 = min(c[2] for c, _ in pf) - FACE / 2
             best = None
@@ -179,10 +183,10 @@ def setup_oppoint():
             _, ny, nz, hy, top = best
             n = (ny, nz)
             box = "(-3.2 %.4f %.4f) (-2.6 %.4f %.4f)" % (-hy, z0 - FACE, hy, top)
-            # 출발장: 정상 보정 해 (패치를 바꾸기 전에 옮겨야 -consistent 가 된다)
+            # initial field: steady calibration solution (mapped before the patches change, for -consistent)
             keep = set(os.listdir(os.path.join(dst, "0")))
             sh('mapFields "%s" -consistent -sourceTime %s > log.mapFields 2>&1' % (src, last), dst)
-            for f in set(os.listdir(os.path.join(dst, "0"))) - keep:   # 후처리 필드(wallHeatFlux 등)는 뺀다
+            for f in set(os.listdir(os.path.join(dst, "0"))) - keep:   # post-processing fields (wallHeatFlux etc.) left out
                 os.remove(os.path.join(dst, "0", f))
             open(os.path.join(dst, "system", "topoSetDict.inlet"), "w").write(
                 HEAD % "topoSetDict" + """actions
@@ -205,12 +209,12 @@ patches
             for f in os.listdir(os.path.join(dst, "0")):
                 fix_fields(os.path.join(dst, "0", f), os.path.join(src, "0", f))
             A_open = sum(a for _, a in meshtools.patch_faces(dst, "inlet"))
-            # 발열률과 온도 상한
+            # heat release rate and temperature limit
             fvo = os.path.join(dst, "system", "fvOptions")
             sub(fvo, r"h\s+\(150000\.0 0\);", "h  (%.1f 0);" % (q * 1e3))
             if "limitTemperature" not in open(fvo).read():
                 open(fvo, "a").write(LIMIT_T)
-            # 벽 열유속에 막은 화구도 넣는다 (log 에 패치별로 따로 찍힌다)
+            # closed part of the firemouth included in the wall heat flux (logged separately per patch)
             sub(os.path.join(dst, "system", "controlDict"), r"patches\s+\( walls \);",
                 "patches         ( walls stokeBlock );")
             open(os.path.join(dst, "oppoint.txt"), "w").write(

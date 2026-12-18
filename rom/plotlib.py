@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-순수 Python 플로팅 (PNG 출력). 이 환경에는 matplotlib·PIL 이 없다.
+Pure Python plotting (PNG output); no matplotlib or PIL in this environment
 
-  Canvas  픽셀 버퍼 + 선/사각형/텍스트 (Times New Roman, ttf.py 로 래스터)
+  Canvas  pixel buffer + lines/rectangles/text (Times New Roman, rasterised by ttf.py)
 
-글자는 fonts/times.ttf 를 직접 래스터해 그린다. 그 파일이 없을 때만
-아래 5x7 비트맵 폰트로 물러서며, 그때는 표준오류에 ★ 경고를 낸다. 그림 안 라벨은 영문으로 쓰고,
-설명은 README 에 한글로 둔다.
+- Text rasterised directly from fonts/times.ttf
+- Without that file: 5x7 bitmap font below, with a ★ warning on standard error
+- Labels in the figures in English
 """
 import os
 import struct
@@ -47,12 +47,10 @@ FONT = {
 }
 
 
-# ---------------------------------------------------------------- 서체
-# 그림 글자는 Times New Roman (fonts/times.ttf) 로 그린다. TTF 가 없을 때만
-# 위의 5x7 비트맵 폰트로 물러선다.
-# 기본 10.5 — 이 크기에서 Times 대문자 문자열의 폭이 옛 5x7 고정폭(6 px/자)과
-# 거의 같아 기존 그림의 좌표 계산이 그대로 성립한다. 새로 그리는 그림은
-# P.TEXT_SIZE 를 직접 올려 쓴다.
+# ---------------------------------------------------------------- typeface
+# - text in Times New Roman (fonts/times.ttf); 5x7 bitmap font above only without the TTF
+# - default 10.5: at this size the width of Times capital strings is close to the old 5x7 fixed width (6 px per character),
+#   so the coordinates of existing figures hold; new figures set P.TEXT_SIZE directly
 TEXT_SIZE = float(os.environ.get("TEXT_SIZE", "10.5"))
 _FONTS = {}
 
@@ -63,7 +61,7 @@ def _font(bold=False):
             import ttf
             _FONTS[bold] = ttf.Font(bold=bold)
         except Exception as e:
-            # 그림은 계속 그리되 크게 알린다 — 글자 폭이 달라 투고본 낱장과 어긋난다
+            # figure still drawn but loudly flagged — text widths differ, so the panels differ from the deposited ones
             print("★ Times 글꼴(fonts/times.ttf)을 읽지 못해 5x7 비트맵 글꼴로 그린다: %s" % e,
                   file=sys.stderr)
             _FONTS[bold] = None
@@ -119,9 +117,9 @@ class Canvas:
                 self.buf[i + k] = (self.buf[i + k] * (255 - a) + c[k] * a) // 255
 
     def text(self, x, y, s, c, sc=1, bold=False):
-        """(x, y) 는 글자 왼쪽 위. sc 는 배율 (1 = 본문 크기)."""
+        """(x, y) = top left of the text; sc = scale (1 = body size)"""
         f = _font(bold)
-        if f is None:                     # TTF 가 없으면 비트맵 폰트로 물러선다
+        if f is None:                     # bitmap font when there is no TTF
             return self._text_bitmap(x, y, s, c, int(sc))
         return f.text(self.blend, x, y, s, TEXT_SIZE * sc, c)
 
@@ -132,7 +130,7 @@ class Canvas:
         return f.width(s, TEXT_SIZE * sc)
 
     def cap_h(self, sc=1):
-        """대문자 높이 — 세로 가운데 맞춤에 쓴다."""
+        """Capital height, for vertical centring"""
         return (TEXT_SIZE * sc * 0.662) if _font(False) else 7 * int(sc)
 
     def _text_bitmap(self, x, y, s, c, sc=1):

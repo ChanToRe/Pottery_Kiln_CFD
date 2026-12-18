@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """
-가마 STL 생성기 — 순수 Python 판 (원 파일명 mesh/kiln_gen_pure.py, numpy·scipy 없음)
+Kiln STL generator, pure Python version (no numpy or scipy)
 
-rev4 생성기(rev4_builder.py 등)의 3판 매개변수를 그대로 쓰고, 2판에 있다가
-빠진 **소성실 계단(`n_step`)** 을 되살렸다. 투고본에서 이 생성기로 만든 STL 은
-축소모델의 B_L065(계단 없음)와 B_L065_S6·S12·S20 이다 (mesh/stl_manifest.csv).
-계단 비교의 기준(0단)을 같은 생성기로 만들기 위해서다.
+- Parameters of the rev4 generator (rev4_builder.py etc.), plus the ware chamber steps (`n_step`)
+- STL from this generator used in the article: B_L065 (no steps) and B_L065_S6, S12, S20 of the
+  reduced-order model (mesh/stl_manifest.csv) -> reference without steps from the same generator
 
-    python3 kiln_geometry.py B 6.5 6 [출력디렉터리]
-        → <출력>/kiln_B_L065_S6.stl  (기본 출력 Results/geometry/pure)
+    python3 kiln_geometry.py B 6.5 6 [output_dir]
+        -> <output>/kiln_B_L065_S6.stl  (default output Results/geometry/pure)
 """
 import math
 import os
 import sys
 
-# ── rev4_builder.py 상수 ─────────────────────────────────
+# ── constants of rev4_builder.py ─────────────────────────────
 SLOPE = math.radians(15.0)
 W_MAX, H_MAX = 2.20, 1.10
 W_RAMP, W_TAPER = 1.00, 0.80
@@ -29,12 +28,12 @@ EPS = 1e-3
 N_EXP = 2.4
 N_ARCH, N_FLOOR = 48, 16
 N_RING = N_ARCH + N_FLOOR
-DS = 0.02                       # 경로 샘플 간격 [m]
+DS = 0.02                       # path sampling interval [m]
 
 TYPES = {"A": (0.0, 0.0), "B": (0.35, 0.0), "C": (0.35, 0.55)}
 
 
-# ── 기본 벡터 연산 ───────────────────────────────────────
+# ── vector operations ───────────────────────────────────────
 def sub(a, b):
     return (a[0] - b[0], a[1] - b[1])
 
@@ -68,7 +67,7 @@ def interp(x, xs, ys):
 
 
 def section_ring(width, height):
-    """초타원 아치 + 평바닥. rev4_common.section_ring 과 같은 점 배열."""
+    """Superelliptic arch + flat floor; same point layout as rev4_common.section_ring"""
     a, b = width / 2.0, height
     pts = []
     for i in range(N_ARCH):
@@ -84,7 +83,7 @@ def section_ring(width, height):
 
 
 def fillet_path(pts, radii):
-    """직선 폴리라인 + 꼭짓점 원호 필렛 → (점열, 누적호장)"""
+    """Straight polyline + circular fillets at the vertices -> (points, cumulative arc length)"""
     segs = []
     cur = pts[0]
     for i in range(1, len(pts) - 1):
@@ -131,7 +130,7 @@ def fillet_path(pts, radii):
 
 
 def build(form, L_fire, n_step=0):
-    """링 배열을 만든다. rev4_builder.build + 2판의 계단(n_step)."""
+    """Ring arrays: rev4_builder.build + ware chamber steps (n_step)"""
     h_step, h_drop = TYPES[form]
     c, sn = math.cos(SLOPE), math.sin(SLOPE)
     P0 = (0.0, 0.0)
@@ -164,28 +163,27 @@ def build(form, L_fire, n_step=0):
     rings = []
     for i in range(ns):
         st = L * i / (ns - 1)
-        # 경로 위치·접선
+        # position and tangent on the path
         j = min(range(len(s)), key=lambda k: abs(s[k] - st))
         j = max(1, min(j, len(P) - 2))
         px, pz = P[j]
         tv = unit(sub(P[j + 1], P[j - 1]))
-        # 바닥 표고: 화구 −(h_step−h_drop) / 연소부 −h_step / 소성부 0
+        # floor level: firemouth −(h_step−h_drop) / firebox −h_step / ware chamber 0
         lift = (-(h_step - h_drop) if st < sfb - EPS
                 else (-h_step if st < s0 - EPS else 0.0))
-        # 소성실 계단 — 15° 경사를 **계단으로 근사**한다.
-        # 경사면 위에 단을 덧쌓으면 안 된다(그러면 바닥이 원래보다 높아져
-        # 가마가 통째로 작아진다). 각 단은 수평이고, 그 높이는 그 단 중앙의
-        # 원래 경사면 높이와 같다 → 평균 바닥이 보존되어 용적이 유지된다.
+        # ware chamber steps — the 15° slope **approximated by steps**
+        # - steps not stacked on the slope (would raise the floor and shrink the kiln)
+        # - each step horizontal, at the height of the original slope at its centre -> mean floor and volume preserved
         if n_step and s0 <= st <= s1:
             Lch = s1 - s0
-            dl = Lch / n_step                    # 단 하나의 길이 (디딤면)
+            dl = Lch / n_step                    # length of one step (tread)
             kk = min(int((st - s0) / dl), n_step - 1)
             u_mid = (kk + 0.5) * dl
-            dz = (u_mid - (st - s0)) * math.sin(SLOPE)   # 계단 − 경사면
-            lift += dz * math.cos(SLOPE)                 # 경로 법선 성분
+            dz = (u_mid - (st - s0)) * math.sin(SLOPE)   # step − slope
+            lift += dz * math.cos(SLOPE)                 # component normal to the path
         H = interp(st, hc_s, hc_v) - lift
         W = interp(st, w_s, w_v)
-        up = (-tv[1], tv[0])           # 경로 법선 (위쪽)
+        up = (-tv[1], tv[0])           # path normal (upward)
         ox, oz = px + up[0] * lift, pz + up[1] * lift
         ring = []
         for (u, vv) in section_ring(W, H):

@@ -1,15 +1,14 @@
 #!/bin/bash
-# 형식별 CFD 격자를 만든다: blockMesh → snappyHexMesh (직렬) → checkMesh.
-# 만든 constant/polyMesh 를 정상(steady)·비정상(transient) 케이스에 복사한다.
-# 두 계산은 같은 격자를 쓴다 (투고본도 그랬다 — points md5 동일).
+# CFD grid of each form: blockMesh -> snappyHexMesh (serial) -> checkMesh
+# - constant/polyMesh copied to the steady and the transient case (same grid for both; identical points, md5)
 #
-#   bash mesh/make_mesh.sh [A_L065 B_L065 C_L065]   (STL 은 mesh/make_stl.sh 가 mesh/stl/ 에 푼다)
+#   bash mesh/make_mesh.sh [A_L065 B_L065 C_L065]   (STL unpacked to mesh/stl/ by mesh/make_stl.sh)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/../paths.sh"
 kiln_openfoam || exit 1
 MODELS=${*:-"A_L065 B_L065 C_L065"}
 
-stl_of() {   # 형식별 격자 STL (mesh/stl_manifest.csv)
+stl_of() {   # grid STL of each form (mesh/stl_manifest.csv)
   case $1 in
     B_L065) echo "$KILN_ROOT/mesh/stl/kiln_B_L065_cfd.stl" ;;
     *)      echo "$KILN_ROOT/mesh/stl/kiln_$1.stl" ;;

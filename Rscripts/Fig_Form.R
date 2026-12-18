@@ -6,7 +6,7 @@ FONT <- "Times New Roman"
 
 df <- read.csv(here("Data/Kiln_Form.csv"), fileEncoding = "UTF-8")
 df$form <- factor(df$form, levels = c("A", "B", "C"))
-# 7.5 in 폭에서 형식명이 겹치지 않게 설명을 두 줄로 ("Horizontal,\nunstepped")
+# form names in two lines so that they do not overlap at 7.5 in width ("Horizontal,\nunstepped")
 df$axis <- paste(df$form, sub(", ", ",\n", df$desc, fixed = TRUE), sep = "\n")
 df$axis <- factor(df$axis, levels = df$axis[order(df$form)])
 
@@ -18,8 +18,8 @@ kiln_theme <- theme_bw() +
         axis.text = element_text(size = 10, colour = "black"),
         panel.grid.minor = element_blank())
 
-########## 1. Fuel consumed by firebox form ##########
-# 세 형식의 차폭을 그대로 읽히게 하려고 y 를 0 에서 시작한다.
+# ########## 1. Fuel consumed by firebox form ##########
+# y from 0, so that the spread between the three forms reads as it is
 spread <- (max(df$fuel_kg) - min(df$fuel_kg)) / min(df$fuel_kg) * 100
 
 p1 <- ggplot(df, aes(x = axis, y = fuel_kg)) +
@@ -36,9 +36,10 @@ p1 <- ggplot(df, aes(x = axis, y = fuel_kg)) +
 ggsave(here("Results/figures/graphs/Bar(Fuel_by_form).tiff"), p1, dpi = 300, width = 5, height = 5, units = 'in', bg = "white", compression = "lzw")
 ggsave(here("Results/figures/graphs/Bar(Fuel_by_form).jpeg"), p1, dpi = 300, width = 5, height = 5, units = 'in', bg = "white", quality = 95)
 
-########## 2. Penetration of the 1,000 C isosurface ##########
-# 결정 K22: 45 s 까지 도달한 최대 거리. 막대는 본계산(6 분할), 오차 막대는 병렬 분할 4·6·8·10
-# 네 판의 범위(pen_min_m–pen_max_m). C 는 분할에 따라 갈리므로 A → C 감소도 범위로 적는다.
+# ########## 2. Penetration of the 1,000 C isosurface ##########
+# - maximum distance reached within 45 s
+# - bars: base run (6 subdomains); error bars: range over 4, 6, 8, 10 subdomains (pen_min_m–pen_max_m)
+# - C depends on the decomposition, so the decrease A -> C is also given as a range
 pA <- df$penetration_m[df$form == "A"]
 drop_hi <- (pA - df$penetration_m[df$form == "C"]) / pA * 100
 drop_lo <- (pA - df$pen_min_m[df$form == "C"]) / pA * 100
@@ -57,8 +58,8 @@ p2 <- ggplot(df, aes(x = axis, y = penetration_m)) +
 ggsave(here("Results/figures/graphs/Bar(Penetration_by_form).tiff"), p2, dpi = 300, width = 5, height = 5, units = 'in', bg = "white", compression = "lzw")
 ggsave(here("Results/figures/graphs/Bar(Penetration_by_form).jpeg"), p2, dpi = 300, width = 5, height = 5, units = 'in', bg = "white", quality = 95)
 
-########## 1 x 2 ##########
-# 원고 그림은 PLOS 최대 폭 7.5 in 에 600 dpi 로 낸다 — 줄여 싣지 않으므로 글자 크기(10–13 pt)가 그대로다 (E-26, R-08).
+# ########## 1 x 2 ##########
+# figure at the PLOS maximum width 7.5 in, 600 dpi; not reduced, so text sizes (10–13 pt) stay as set
 fig <- p1 + p2 + plot_annotation(tag_levels = "a", tag_prefix = "(", tag_suffix = ")") &
     theme(plot.tag = element_text(family = FONT, size = 13, face = "bold"))
 ggsave(here("Results/figures/graphs/Fig_Form.tiff"), fig, dpi = 600, width = 7.5, height = 4, units = 'in', bg = "white", compression = "lzw")

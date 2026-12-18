@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-정상상태 CFD → 축소모델 보정. 넘어가는 값은 두 종류다.
+Steady CFD -> calibration of the reduced-order model; two quantities
 
-  A_hot      형식별 유효 고온부 유동면적  ← CFD 화구 유입량
-  h_conv_ref 대류 열전달계수             ← CFD 벽체 손실 (외부저항 벗겨냄)
+  A_hot       effective hot flow area of each form   <- CFD firemouth inflow
+  h_conv_ref  convective heat transfer coefficient   <- CFD wall loss (external resistance removed)
 
-보정 출처는 cases/{A_horizontal_unstepped,B_horizontal_stepped,C_vertical_stepped}_steady (buoyantSimpleFoam, 150 kW, 화구 완전개방,
-외기 19.3 ℃, 벽 0.35 m · k 1.0). 세 형식 모두 자기 해가 있다.
-값은 각 케이스의 log.solver 에서 마지막 NAVG 회 평균으로 읽는다.
+- Source: cases/{A_horizontal_unstepped,B_horizontal_stepped,C_vertical_stepped}_steady
+  (buoyantSimpleFoam, 150 kW, firemouth fully open, ambient 19.3 ℃, wall 0.35 m, k 1.0); each form has its own solution
+- Values: mean of the last NAVG iterations in log.solver of each case
 
-    python3 calibrate.py          보정값 표를 출력한다
-    KILN_STEADY_DIR=<경로>        다른 정상상태 케이스 묶음을 읽을 때 (비교용)
+    python3 calibrate.py          prints the table of calibration values
+    KILN_STEADY_DIR=<path>        another set of steady cases (for comparison)
 """
 import hashlib
 import os
@@ -23,25 +23,23 @@ import rom
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cfd"))
 import cases  # noqa: E402
 
-# 기본은 저장소의 정상 케이스 cases/<형식>_steady. KILN_STEADY_DIR 를 주면 그 아래 <모델> 폴더를 읽는다.
+# default: steady cases of the repository, cases/<form>_steady; with KILN_STEADY_DIR, its <model> folders
 STEADY_DIR = os.environ.get("KILN_STEADY_DIR")
 
 
 def case_of(model):
     return os.path.join(STEADY_DIR, model) if STEADY_DIR else cases.case_dir("steady", model)
 
-NAVG = 2000        # 마지막 몇 회를 평균할지
+NAVG = 2000        # number of last iterations averaged
 
 
 def read_cfd(model, navg=NAVG):
-    """정상상태 해에서 보정에 쓸 값을 읽는다. **마지막 navg 회의 평균**을 쓴다.
+    """Calibration quantities from the steady solution: **mean of the last navg iterations**
 
-    C 는 자유 부력 플룸이 감쇠 없이 흔들려 SIMPLE 이 고정점에 닿지 않는다
-    (잔차 ~1e-2). 발산이 아니라 정상해가 없는 것이므로, 마지막 반복 하나를
-    뽑으면 에너지 수지가 어긋난다. A·B 는 수렴하므로 평균해도 값이 같다.
-
-    로그가 없으면 멈춘다. 예전 판은 하드코딩한 기록값(벽 0.20 m 시절)으로
-    조용히 물러섰는데, 그러면 다른 조건의 보정값이 섞인다.
+    - C: the free buoyant plume oscillates without damping, SIMPLE does not reach a fixed point (residuals ~1e-2);
+      no steady solution rather than divergence -> a single last iteration breaks the energy balance
+    - A and B converge; averaging gives the same values
+    - stops if the log is missing (no fallback to recorded values from other conditions)
     """
     path = os.path.join(case_of(model), "log.solver")
     if not cases.exists(path):
@@ -52,13 +50,11 @@ def read_cfd(model, navg=NAVG):
     keys = {"mdot": r"sum\(inlet\) of phi = ([-\d.e+]+)",
             "T_bulk": r"volAverage\(region0\) of T = ([\d.e+-]+)",
             "T_out": r"areaAverage\(outlet\) of T = ([\d.e+-]+)",
-            # 로그 줄이 "min/max/integ(walls) = min, max, integ" 형식이라
-            # 앞 두 값을 건너뛰고 세 번째(면적분)를 잡아야 한다.
+            # log line "min/max/integ(walls) = min, max, integ": skip the first two values, take the third (surface integral)
             "wall_loss": r"min/max/integ\(walls\) = [-\d.e+]+, [-\d.e+]+, ([-\d.e+]+)"}
     txt = cases.read_log(path)
-    # 함수객체는 매 반복이 아니라 50 회마다(벽 손실은 저장 시각마다) 기록하므로 표본 개수로
-    # 자르면 반복 수와 어긋난다(예전 판은 표본 300 개 전부 = 출발 과도까지 평균했다).
-    # "Time = N" 줄로 반복 번호를 읽어 마지막 navg 회에 해당하는 부분만 남긴다.
+    # function objects write every 50 iterations (wall loss at each write time), so cutting by number of samples
+    # does not match iterations; iteration number read from "Time = N" lines, only the last navg iterations kept
     steps = [(int(s.group(1)), s.start()) for s in re.finditer(r"^Time = (\d+)$", txt, re.M)]
     if not steps:
         raise ValueError("%s 에서 반복 번호(Time = N)를 찾지 못했다" % path)
@@ -78,10 +74,10 @@ def read_cfd(model, navg=NAVG):
 
 
 def check_wall_bc(model):
-    """CFD 케이스 사전(0/T walls)의 외기·벽 조건이 rom.CFD_STEADY·CFD_WALL 과 같은지 본다.
+    """Check that ambient and wall conditions of the case dictionary (0/T walls) equal rom.CFD_STEADY and CFD_WALL
 
-    사전이 없으면(로그만 모은 KILN_STEADY_DIR) 건너뛴다. 투고본은 벽 두께가 0.20 → 0.35 m 로
-    바뀐 뒤에도 외부저항을 옛 값으로 두어 보정값이 어긋났다(E-11) — 같은 일을 막는다.
+    - skipped without dictionaries (KILN_STEADY_DIR with logs only)
+    - prevents calibration with an outdated wall thickness or external resistance
     """
     path = os.path.join(case_of(model), "0", "T")
     if not os.path.exists(path):
@@ -105,10 +101,9 @@ def check_wall_bc(model):
 
 
 def check_inputs(model):
-    """log.solver 가 지금의 케이스 사전으로 푼 것인지 본다 (cfd/run_case.sh 가 남긴 log.inputs.md5).
+    """Check that log.solver was solved with the current case dictionaries (log.inputs.md5 written by cfd/run_case.sh)
 
-    사전이 있는 케이스 폴더에서만 본다. 로그만 모은 폴더(KILN_STEADY_DIR)는
-    대조할 사전이 없으므로 건너뛴다.
+    - only in case folders with dictionaries; folders with logs only (KILN_STEADY_DIR) skipped
     """
     case = case_of(model)
     if not os.path.isdir(os.path.join(case, "0")):
@@ -116,8 +111,8 @@ def check_inputs(model):
                          "\n" % case)
         return
     stamp = os.path.join(case, "log.inputs.md5")
-    # 케이스를 다시 풀지 않았으면 Results/logs 의 보관본(로그와 그 입력 지문)을 쓴다. 이때 격자
-    # (constant/polyMesh)는 만들어져 있지 않으므로 사전 파일만 대조한다.
+    # cases not solved again: archived copies in Results/logs (log and its input fingerprint);
+    # no grid (constant/polyMesh) then, so only the dictionary files are compared
     from_archive = not os.path.exists(os.path.join(case, "log.solver"))
     if not cases.exists(stamp):
         raise FileNotFoundError(
@@ -143,17 +138,17 @@ def check_inputs(model):
 
 
 def h_conv_ref(form="A"):
-    """CFD 벽체손실에서 표면측 대류계수만 분리한다.
+    """Surface-side convective coefficient separated from the CFD wall loss
 
-    총 관통 컨덕턴스 U = 벽체손실 / (습윤면적 × (체적평균온도 − 외기)) 에서
-    벽 경계조건의 외부저항 rom.CFD_STEADY["R_ext"] 를 벗겨낸 나머지가
-    표면측 대류저항이다. 정상상태 CFD 에는 복사모델이 없으므로 순수 대류값이다.
-    (R_ext 값의 사정은 rom.py 의 CFD_STEADY 주석 참조.)
+    - total through-conductance U = wall loss / (wetted area × (volume-averaged temperature − ambient))
+    - minus the external resistance of the wall boundary condition rom.CFD_STEADY["R_ext"] = surface convective resistance
+    - no radiation model in the steady CFD -> pure convection
+    - (R_ext: see the CFD_STEADY comment in rom.py)
     """
     c = read_cfd("%s_L065" % form)
     A_wall = geom.extract("%s_L065" % form)["A_wall"]
     dT = c["T_bulk"] - rom.CFD_STEADY["T_amb"]
-    U = c["wall_loss"] / (A_wall * dT)                      # 총 관통 컨덕턴스
+    U = c["wall_loss"] / (A_wall * dT)                      # total through-conductance
     R_conv = 1.0 / U - rom.CFD_STEADY["R_ext"]
     if R_conv <= 0:
         raise ValueError("외부저항이 총저항보다 크다 — 보정 불가")
@@ -161,10 +156,9 @@ def h_conv_ref(form="A"):
 
 
 def A_hot_of(form):
-    """형식별 유효 고온부 유동면적. 그 형식의 CFD 해에서 역산한다.
+    """Effective hot flow area of each form, back-calculated from the CFD solution of that form
 
-    세 형식 모두 자기 정상상태 해가 있다 (예전 판은 해가 없는 형식이 다른
-    형식의 값을 빌렸다).
+    - each of the three forms has its own steady solution
     """
     c = read_cfd("%s_L065" % form)
     g = geom.extract("%s_L065" % form)
@@ -174,9 +168,9 @@ def A_hot_of(form):
 
 
 def build(model, seg_m=None, **kw):
-    """보정을 마친 Kiln 인스턴스. seg_m 을 주면 소성부를 축방향으로 쪼갠다.
+    """Calibrated Kiln instance; seg_m splits the ware chamber axially
 
-    길이·계단 변형(B_L025, B_L065_S6 …)은 같은 형식(B)의 L065 보정값을 쓴다.
+    - length and step variants (B_L025, B_L065_S6 …) use the L065 calibration of the same form (B)
     """
     g = geom.extract(model, seg_m=seg_m)
     t = g["type"]

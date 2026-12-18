@@ -1,7 +1,7 @@
 #!/bin/bash
-# 2-2 CFD 검증 계산 (2-2a 격자, 2-2b C 시간 간격, 2-2d 조업점) — 케이스를 만들고 대기열로 푼다.
-#   bash cfd/checks/run_checks.sh [budget]      (기본 16 프로세스)
-# 케이스: Results/checks/{grid,courant,oppoint}. 정리는 cfd/checks/summarize_checks.py.
+# CFD checks (grid, time step of C, operating points): cases set up and solved through a queue
+#   bash cfd/checks/run_checks.sh [budget]      (default 16 processes)
+# - cases: Results/checks/{grid,courant,oppoint}; summary by cfd/checks/summarize_checks.py
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 BUDGET=${1:-16}

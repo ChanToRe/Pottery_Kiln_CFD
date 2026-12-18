@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-1,000 ℃ 면이 소성실로 들어간 거리를 매 시각 계산한다.
+Distance by which the 1,000 ℃ isotherm has entered the ware chamber, at every saved time
 
   DISPLAY=:0 pvbatch cfd/post/flame_penetration.py      (run_all.sh cfd-post)
 
-대상은 비정상 냉시동 케이스 cases/{A_horizontal_unstepped,B_horizontal_stepped,C_vertical_stepped} 의 저장 시각 전부
-(0–45 s, 1 s 간격). 출력: Results/cfd/flame_penetration.csv
-원고 지표는 45 s 까지의 최댓값이다 (cfd/post/penetration_max.py, 결정 K22). 투고본은 43 s 값을 썼다.
-
-다른 케이스 묶음(병렬 분할 재현판 등)을 읽을 때:
-  KILN_PEN_CASES="A=<케이스>,C=<케이스>" KILN_PEN_OUT=<csv> pvbatch cfd/post/flame_penetration.py
-
-정의: 1,000 ℃ 등온면의 **최대 x**. 소성실 입구가 x = 0 이므로 음수면 아직
-연소부 안에 있다는 뜻이다. 등온면이 아직 없으면 빈 값으로 둔다.
+- Cases: all saved times (0–45 s, every 1 s) of the transient cold-start cases
+  cases/{A_horizontal_unstepped,B_horizontal_stepped,C_vertical_stepped}
+- Output: Results/cfd/flame_penetration.csv
+- Measure used in the article: maximum within 45 s (cfd/post/penetration_max.py)
+- Other sets of cases (e.g. other parallel decompositions):
+  KILN_PEN_CASES="A=<case>,C=<case>" KILN_PEN_OUT=<csv> pvbatch cfd/post/flame_penetration.py
+- Definition: **maximum x** of the 1,000 ℃ isosurface; ware chamber entrance at x = 0, so a negative
+  value means still inside the firebox; empty when no isosurface exists yet
 """
 import glob
 import os
@@ -30,13 +29,13 @@ CASES = [(m, _cases.case_dir("transient", m)) for m in ("A", "B", "C")]
 if os.environ.get("KILN_PEN_CASES"):
     CASES = [tuple(s.split("=", 1)) for s in os.environ["KILN_PEN_CASES"].split(",")]
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-LEVEL = 1000.0          # ℃ — 도질토기 소성 하한
+LEVEL = 1000.0          # ℃ — lower limit of stoneware firing
 
 rows = []
 for model, case in CASES:
     foam = glob.glob("%s/*.foam" % case)
     if not foam:
-        foam = [os.path.join(case, "%s.foam" % os.path.basename(case))]      # run_case.sh 와 같은 이름
+        foam = [os.path.join(case, "%s.foam" % os.path.basename(case))]      # same name as in run_case.sh
         open(foam[0], "w").close()
     r = OpenFOAMReader(FileName=foam[0])
     r.MeshRegions = ["internalMesh"]

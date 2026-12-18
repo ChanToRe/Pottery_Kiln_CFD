@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""PNG 읽기 — 순수 Python (PIL 없음).
+"""
+PNG reader — pure Python (no PIL)
 
-`plotlib.Canvas` 는 PNG 를 쓰기만 한다. ParaView 가 뽑은 온도장 위에 축을
-얹으려면 읽어야 하므로 최소한의 판독기를 둔다.
+- `plotlib.Canvas` only writes PNG; reading needed to add axes to the ParaView temperature panels
+- 8-bit truecolour (RGB/RGBA), non-interlaced only (the format of ParaView's SaveScreenshot)
 
-8비트 트루컬러(RGB/RGBA), 인터레이스 없음만 지원한다 — ParaView 의
-SaveScreenshot 출력이 그 형식이다.
-
-    w, h, buf = read_png(path)     # buf 는 RGB bytearray, 길이 w*h*3
+    w, h, buf = read_png(path)     # buf: RGB bytearray, length w*h*3
 """
 import struct
 import zlib

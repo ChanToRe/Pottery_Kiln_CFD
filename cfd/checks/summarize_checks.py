@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
-2-2a 격자 독립성 · 2-2b 시간 간격 · 2-2d 조업점 결과 정리 (cfd/checks/run_checks.sh 뒤에).
+Results of the grid test, the time-step test and the operating points (after cfd/checks/run_checks.sh)
 
     python3 cfd/checks/summarize_checks.py [--no-pen] [--no-rom]
 
-  2-2a (E-04)  기본 격자(cases/*_steady) 대 조밀 격자(Results/checks/grid/steady)의 보정 입력
-               (화구 유입량·체적평균온도·벽 손실)과 보정값 h_ref·A_hot, 그 보정으로 φ 를 다시
-               역산한 축소모델 연료(형식 셋), 조밀 격자 비정상 해의 1,000 ℃ 면 45 s 최대 침투.
-               두 격자 GCI (Roache: 안전계수 3, 차수 p = 2 가정, r = (N조밀/N기본)^(1/3)).
-  2-2b (E-05)  maxCo 2 대 10: Results/checks/courant/{A,B,C}_co2 (기본 계산과 같은 사전에서 maxCo 만 2).
-  2-2d (E-08)  조업점 정상해(Results/checks/oppoint): CFD 유입량 대 축소모델 식(1)(보정 A_hot) 예측,
-               CFD 표면측 대류계수 대 축소모델 h_ref (ṁ/ṁ_ref)^0.8, 에너지 수지, 온도 상한 발동.
-출력: Results/checks/summary_2-2abd.txt, *.csv
+  grid      base grid (cases/*_steady) vs fine grid (Results/checks/grid/steady):
+            - calibration inputs (firemouth inflow, volume-averaged temperature, wall loss) and calibration values h_ref, A_hot
+            - fuel of the three forms with φ back-calculated again from that calibration
+            - maximum penetration of the 1,000 ℃ isotherm within 45 s on the fine transient grids
+            - GCI of the two grids (Roache: safety factor 3, assumed order p = 2, r = (N_fine/N_base)^(1/3))
+  courant   maxCo 2 vs 10: Results/checks/courant/{A,B,C}_co2 (dictionaries of the base runs, only maxCo = 2)
+  oppoint   steady solutions at operating points (Results/checks/oppoint):
+            - CFD inflow vs Eq (1) of the reduced-order model (calibrated A_hot)
+            - CFD convective coefficient on the surface vs h_ref (ṁ/ṁ_ref)^0.8 of the reduced-order model
+            - energy balance, temperature limit activity
+- Output: Results/checks/summary_2-2abd.txt, *.csv
 """
 import csv
 import json
@@ -43,7 +46,7 @@ def ncells(case):
 
 
 def calib(steady_dir):
-    """그 정상 케이스 묶음으로 보정한 값 (calibrate.py 를 따로 띄워 STEADY_DIR 를 바꾼다)."""
+    """Calibration values from that set of steady cases (calibrate.py run separately with another STEADY_DIR)"""
     code = r"""
 import json, calibrate
 out = {}
@@ -54,7 +57,7 @@ print(json.dumps(out))
 """
     env = dict(os.environ)
     env.pop("KILN_STEADY_DIR", None)
-    if steady_dir:                      # None = 저장소의 기본 정상 케이스 (cases/*_steady)
+    if steady_dir:                      # None = base steady cases of the repository (cases/*_steady)
         env["KILN_STEADY_DIR"] = steady_dir
     r = subprocess.run([sys.executable, "-c", code], cwd=ROM, env=env, capture_output=True, text=True)
     if r.returncode:
@@ -63,7 +66,7 @@ print(json.dumps(out))
 
 
 def rom_fine():
-    """조밀 격자 보정으로 φ 를 다시 역산하고 형식 셋·길이·계단 연료를 낸다 (rom/sensitivity.py 의 work)."""
+    """φ back-calculated again from the fine-grid calibration; fuel of the three forms, lengths and steps (work of rom/sensitivity.py)"""
     out = os.path.join(RES, "grid", "rom")
     path = os.path.join(out, "grid_fine.json")
     if not os.path.exists(path):
@@ -81,7 +84,7 @@ print(sensitivity.work(("grid_fine", "2-2a", "조밀 격자 보정", {})))
 
 
 def pen_run(cases, out_csv):
-    """pvbatch 로 1,000 ℃ 면 침투 시계열을 낸다."""
+    """Time series of the penetration of the 1,000 ℃ isotherm with pvbatch"""
     env = dict(os.environ, KILN_PEN_CASES=",".join("%s=%s" % kv for kv in cases), KILN_PEN_OUT=out_csv)
     cmd = 'source "%s/paths.sh" && "$KILN_PVBATCH" "%s/cfd/post/flame_penetration.py"' % (ROOT, ROOT)
     r = subprocess.run(["bash", "-c", cmd], env=env, capture_output=True, text=True)
@@ -90,7 +93,7 @@ def pen_run(cases, out_csv):
 
 
 def pen_max(path, t_end=45.0):
-    """{모델: 45 s 까지 최대 x}"""
+    """{model: maximum x within 45 s}"""
     out = {}
     for r in csv.DictReader(open(path)):
         if r["x_penetration_m"] and float(r["t_s"]) <= t_end + 0.5:
@@ -104,12 +107,12 @@ def gci(f_base, f_fine, r, p=2.0, fs=3.0):
     return 100 * e, 100 * fs * abs(e) / (r ** p - 1)
 
 
-# ── 2-2a ─────────────────────────────────────────────────
+# ── grid ─────────────────────────────────────────────────────
 def grid(do_pen, do_rom):
     say("=" * 100)
     say("2-2a 격자 독립성 (E-04) — 기본 격자 대 조밀 격자 (배경 0.1 → 0.0707 m, 표면 세분 1 단계 그대로)")
     say("=" * 100)
-    base_dir = None                     # 기본 격자 = cases/*_steady
+    base_dir = None                     # base grid = cases/*_steady
     fine_dir = os.path.join(RES, "grid", "steady")
     cb, cf = calib(base_dir), calib(fine_dir)
     rows = []
@@ -161,7 +164,7 @@ def grid(do_pen, do_rom):
                 t, float(b["max_x_np6_m"]), float(b["max_x_min_m"]), float(b["max_x_max_m"]), pm.get(t, float("nan"))))
 
 
-# ── 2-2b ─────────────────────────────────────────────────
+# ── time step (Courant) ──────────────────────────────────────
 def courant(do_pen):
     say("\n" + "=" * 100)
     say("2-2b 시간 간격 (E-05) — maxCo 2 대 10, 1,000 ℃ 면 45 s 까지 최대 침투 [m]")
@@ -179,7 +182,7 @@ def courant(do_pen):
     say("  (세 형식 모두 기본 계산과 같은 사전 — 온도 상한 270–2,600 K 포함 — 에서 maxCo 만 10 → 2)")
 
 
-# ── 2-2d ─────────────────────────────────────────────────
+# ── operating points ─────────────────────────────────────────
 def read_log(case):
     txt = open(os.path.join(case, "log.solver"), errors="ignore").read()
     steps = [(int(s.group(1)), s.start()) for s in re.finditer(r"^Time = (\d+)$", txt, re.M)]

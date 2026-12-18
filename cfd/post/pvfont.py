@@ -1,8 +1,8 @@
-"""ParaView 글꼴 — 그림 안 모든 글자를 Times New Roman 으로.
+"""
+ParaView fonts — all text in the figures in Times New Roman
 
-VTK 내장 'Times' 는 Times 계열 대체 자형(Nimbus Roman)이다. 논문에 쓰려면
-실제 자형이어야 하므로 FontFamily='File' 로 `fonts/times.ttf` 를 직접 물린다.
-그 파일이 없으면 내장 'Times' 로 물러선다.
+- VTK's built-in 'Times' is a substitute typeface (Nimbus Roman)
+- FontFamily='File' with `fonts/times.ttf` for the real typeface; built-in 'Times' when the file is missing
 """
 import os
 
@@ -12,9 +12,9 @@ _HAVE = os.path.exists(TIMES)
 
 
 def serif(disp, prefixes=("",)):
-    """Text/AnnotateTime display 또는 ScalarBar 에 Times 를 건다.
+    """Times for a Text/AnnotateTime display or a ScalarBar
 
-    ScalarBar 는 Title/Label 두 벌을 따로 가지므로 prefixes 로 넘긴다.
+    - ScalarBar has separate Title and Label settings -> passed as prefixes
     """
     for p in prefixes:
         try:
@@ -23,7 +23,7 @@ def serif(disp, prefixes=("",)):
                 setattr(disp, p + "FontFile", os.path.abspath(TIMES))
             else:
                 setattr(disp, p + "FontFamily", "Times")
-        except Exception as e:      # 속성이 없는 프록시는 조용히 넘어간다
+        except Exception as e:      # proxies without the property skipped silently
             print(f"[pvfont] {p}FontFamily 설정 실패: {e}", flush=True)
 
 

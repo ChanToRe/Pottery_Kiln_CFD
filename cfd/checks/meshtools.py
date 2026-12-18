@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-OpenFOAM ascii polyMesh 에서 패치 면의 중심·면적을 읽는 작은 도구 (표준 라이브러리만).
+Small tool reading face centres and areas of a patch from an OpenFOAM ascii polyMesh (standard library only)
 
-    python3 cfd/checks/meshtools.py <케이스> <패치>     패치 면 수·면적·범위를 출력
+    python3 cfd/checks/meshtools.py <case> <patch>     prints number of faces, area and extent of the patch
 """
 import os
 import re
@@ -10,7 +10,7 @@ import sys
 
 
 def _list(path):
-    """'n ( ... )' 꼴 ascii 목록을 읽어 문자열 항목 목록으로 돌려준다."""
+    """Read an ascii list 'n ( ... )'; returns a list of string items"""
     txt = open(path).read()
     txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
     txt = txt[txt.index("}", txt.index("FoamFile")) + 1:]
@@ -47,7 +47,7 @@ def boundary(case):
 
 
 def _face_geom(pts, f):
-    """다각형 면의 중심과 면적 (삼각형 부채꼴)."""
+    """Centre and area of a polygonal face (triangle fan)"""
     c0 = [sum(pts[i][k] for i in f) / len(f) for k in range(3)]
     ax = ay = az = 0.0
     cx = cy = cz = 0.0
@@ -65,7 +65,7 @@ def _face_geom(pts, f):
 
 
 def patch_faces(case, patch):
-    """[(중심 (x,y,z), 면적), ...]"""
+    """[(centre (x,y,z), area), ...]"""
     pts, fcs = points(case), faces(case)
     s, n = boundary(case)[patch]
     return [_face_geom(pts, fcs[i]) for i in range(s, s + n)]

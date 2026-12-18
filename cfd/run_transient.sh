@@ -1,7 +1,7 @@
 #!/bin/bash
-# 비정상 냉시동 계산 (buoyantPimpleFoam, 163.3 kW, 유량 0.10 kg/s, 19.3 ℃, 45 s).
-# 1,000 ℃ 면 침투(원고 Fig 2·7b)의 출처다.
-# 세 형식을 동시에 돌린다 (각 6코어). 투고본: A 약 13분, B·C 약 6분.
+# Transient computations from a cold kiln (buoyantPimpleFoam, 163.3 kW, 0.10 kg/s, 19.3 ℃, 45 s)
+# - source of the penetration of the 1,000 ℃ isotherm (Fig 3, Fig 9b)
+# - three forms at once (6 cores each); published run: A about 13 min, B and C about 6 min
 #   bash cfd/run_transient.sh [A_L065 B_L065 C_L065]
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/../paths.sh"

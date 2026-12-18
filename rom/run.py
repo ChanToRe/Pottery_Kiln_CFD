@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-축소모델 공통 설정과 역문제 — 화구 개구율 φ(t) 역산
+Common settings of the reduced-order model and the inverse problem — back-calculation of the firemouth opening ratio φ(t)
 
-화구 개구율 φ 를 연료 구간별로 역산해 실측 승온곡선에 맞춘다
-(형식 B, 소성실 첫 구간 = FIT_NODE 'ware1' 기준). 확정된 φ(t) 는 모든 형식·변형에
-똑같이 적용된다 (조업자 행동을 고정하고 가마 형식만 바꾸는 대조).
+- φ back-calculated for each fuel interval to match the measured heating curve
+  (form B, first segment of the ware chamber = FIT_NODE 'ware1')
+- the resulting φ(t) applied unchanged to all forms and variants (operator behaviour fixed, only the kiln changes)
+- rom_phi.csv: common input of all other analyses (study_data, efficiency …)
 
-rom_phi.csv 는 다른 모든 분석(study_data, efficiency …)이 읽는 공통 입력이다.
-
-    python3 run.py        → Results/rom/rom_phi.csv
+    python3 run.py        -> Results/rom/rom_phi.csv
 """
 import os
 import math
@@ -23,15 +22,12 @@ SCHED = os.path.join(ROOT, "Data", "fuel_schedule.csv")
 CURVE = os.path.join(ROOT, "Data", "heating_curve_Hong2011.csv")
 
 DT = 60.0
-T_SEAL = 78 * 3600.0          # 화구·연도 동시 폐쇄 (소성 끝)
-T_AMB = 292.45                # 19.3 ℃ — 가마 건조기간(2009-05-12–22) 평균기온, 소성기 외기의 대용값 (N-61)
-FIT_FORM = "B"                # 역문제를 푸는 형식
+T_SEAL = 78 * 3600.0          # firemouth and flue closed together (end of firing)
+T_AMB = 292.45                # 19.3 ℃ — mean air temperature during the drying of the kiln (2009-05-12–22), used for the ambient during firing
+FIT_FORM = "B"                # form of the inverse problem
 
-# φ 역산 때의 적재 설정 — 기본은 본계산과 같은 값(rom.LOAD_FRAC·BLOCK_FRAC)이다.
-# 투고본의 rom_phi.csv 는 빈 가마(적재 0, 차폐 0)로 역산되었고(2026-08-11 07:32, 그때
-# rom.py 의 LOAD_FRAC 기본값이 0), 모든 비교 계산은 적재 0.5·차폐 0.10 으로 돌아
-# 역산과 본계산의 물리 조건이 달랐다 (오류목록 N-52). 투고본 φ 를 재현하려면
-#   FIT_LOAD_FRAC=0 FIT_BLOCK_FRAC=0 python3 run.py
+# load setting of the φ back-calculation — default as in the comparison runs (rom.LOAD_FRAC, BLOCK_FRAC)
+# - e.g. empty kiln: FIT_LOAD_FRAC=0 FIT_BLOCK_FRAC=0 python3 run.py
 FIT_LOAD_FRAC = float(os.environ.get("FIT_LOAD_FRAC", str(rom.LOAD_FRAC)))
 FIT_BLOCK_FRAC = float(os.environ.get("FIT_BLOCK_FRAC", str(rom.BLOCK_FRAC)))
 
@@ -59,35 +55,34 @@ def curve_at(ts, Ts, t):
     return Ts[-1]
 
 
-# 역산이 실측 승온곡선에 맞출 지점.
-#   comb  연소부 기체 (종전 기본값)
-#   ware1 소성실 앞쪽 구간
-#   ware  소성실 전 구간 평균
-# 홍진근 2011 은 "소성실 4곳, 연도부 1곳" 에서 측정했다고 적으므로 실측 위치는
-# 소성실이다. 종전 기본값(comb)은 위치가 어긋나 있었다.
+# point matched to the measured heating curve
+#   comb  gas of the firebox
+#   ware1 front segment of the ware chamber
+#   ware  mean over the ware chamber
+# - Hong 2011: measured at four points in the ware chamber and one in the flue -> ware chamber
 FIT_NODE = os.environ.get("FIT_NODE", "ware1")
-# 역산과 본계산이 **같은 분할**을 써야 한다. 분할하지 않으면 노드 1 이 소성실
-# 전체를 뜻하고, 1 m 로 쪼개면 노드 1 이 앞쪽 구간을 뜻한다 — 두 경로가 서로
-# 다른 분할을 쓰면 φ 는 소성실 전체에, 연료는 앞쪽 구간에 맞춰지는 엇갈림이 난다.
+# back-calculation and comparison runs must use **the same split**
+# - unsplit: node 1 = whole ware chamber; split into 1 m: node 1 = front segment
+# - different splits would fit φ to the whole ware chamber and the fuel to the front segment
 SEG_M = float(os.environ.get("SEG_M", "1.0"))
 
 
 def fit_T(k):
-    """FIT_NODE 가 가리키는 기체온도 [K].
+    """Gas temperature of the node selected by FIT_NODE [K]
 
-    노드 구성이 두 가지다. 분할하지 않으면 ['comb','ware'] 2개, seg_m 을 주면
-    ['comb','ware1',...,'flue'] 다. 어느 쪽이든 인덱스 1 이 소성실의 앞쪽이다.
+    - two node layouts: unsplit ['comb','ware'], with seg_m ['comb','ware1',...,'flue']
+    - index 1 is the front of the ware chamber in both
     """
     n = len(k.T)
     if FIT_NODE == "comb" or n < 2:
         return k.T[0]
     if FIT_NODE == "ware1" or n == 2:
         return k.T[1]
-    return sum(k.T[1:n - 1]) / (n - 2)      # ware 평균 (comb·flue 제외)
+    return sum(k.T[1:n - 1]) / (n - 2)      # mean over ware (comb and flue excluded)
 
 
 def advance(k, sched, t0, t1, phi, rows=None, every=600.0, qmul=1.0):
-    """qmul: 발열률 배수. 온도 이력을 고정하고 연료를 구하는 역문제에 쓴다."""
+    """qmul: multiplier of the heat release; used in the inverse problem for the fuel at a fixed temperature history"""
     n = int(round((t1 - t0) / DT))
     nxt = t0
     for i in range(n):
@@ -100,9 +95,9 @@ def advance(k, sched, t0, t1, phi, rows=None, every=600.0, qmul=1.0):
 
 
 def fit_phi(sched, ts, Ts):
-    """구간별 이분법. 앞 구간의 종료 상태가 뒤 구간의 초기조건이 된다.
+    """Bisection per interval; the end state of one interval is the initial condition of the next
 
-    적재 설정은 FIT_LOAD_FRAC·FIT_BLOCK_FRAC 로 따로 준다 (위 주석 참조).
+    - load setting given separately by FIT_LOAD_FRAC and FIT_BLOCK_FRAC (see above)
     """
     saved = rom.LOAD_FRAC, rom.BLOCK_FRAC
     rom.LOAD_FRAC, rom.BLOCK_FRAC = FIT_LOAD_FRAC, FIT_BLOCK_FRAC
@@ -116,7 +111,7 @@ def fit_phi(sched, ts, Ts):
         t0, t1 = bounds[j], bounds[j + 1]
         target = curve_at(ts, Ts, t1)
         state = k.save()
-        lo, hi = 1e-4, 1.0        # φ 를 키우면 공기가 늘어 온도가 내려간다
+        lo, hi = 1e-4, 1.0        # larger φ -> more air -> lower temperature
 
         def endT(phi):
             k.restore(state)
@@ -129,7 +124,7 @@ def fit_phi(sched, ts, Ts):
             phi, note = lo, "폐쇄한계"
         else:
             for _ in range(18):
-                mid = math.sqrt(lo * hi)     # 저항이 1/φ² 이므로 로그중점
+                mid = math.sqrt(lo * hi)     # resistance ∝ 1/φ², so the logarithmic midpoint
                 if endT(mid) > target:
                     lo = mid
                 else:

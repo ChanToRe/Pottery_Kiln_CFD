@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """
-TrueType 글리프 래스터라이저 — 순수 Python (PIL·freetype 없음)
+TrueType glyph rasteriser — pure Python (no PIL or freetype)
 
-`plotlib.py` 의 5×7 비트맵 폰트는 서체 개념이 없다. 논문 그림에 세리프체를
-쓰려면 TTF 를 직접 읽어 그려야 한다.
-
-지원 범위 (그림 라벨에 필요한 만큼만)
-  - cmap format 4 (BMP), loca/glyf, hmtx 로 자간
-  - 단순 글리프 + 합성 글리프(오프셋만; 스케일 성분은 무시)
-  - 2차 베지에를 선분으로 펴고, 비영 감기수(nonzero winding) 스캔라인 채움
-  - 3×3 초과표본으로 계단 완화
-
-글리프 비트맵은 (문자, 크기)로 캐시한다 — 프레임마다 다시 그리면 느리다.
+- The 5×7 bitmap font of `plotlib.py` has no typeface; a serif face for the figures needs the TTF read directly
+- Supported (as much as the figure labels need)
+  - cmap format 4 (BMP), loca/glyf, advance widths from hmtx
+  - simple glyphs + composite glyphs (offsets only; scale components ignored)
+  - quadratic Béziers flattened to segments, nonzero winding scanline fill
+  - 3×3 supersampling for anti-aliasing
+- Glyph bitmaps cached by (character, size); redrawing every frame is slow
 
     f = Font("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf")
     f.text(canvas_put_pixel, x, y, "TEXT", size=13, color=(0,0,0))
@@ -19,7 +16,7 @@ TrueType 글리프 래스터라이저 — 순수 Python (PIL·freetype 없음)
 import os
 import struct
 
-# 저장소에 동봉한 Times New Roman 을 먼저 쓴다 (fonts/times.ttf).
+# Times New Roman in fonts/times.ttf first (placed by the user, see README)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 CANDIDATES = [
     os.environ.get("TTF_PATH", ""),
@@ -29,7 +26,7 @@ CANDIDATES = [
     "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
 ]
-# 굵은 자형은 동봉본에 없다 → 같은 자형을 가로로 번지게 해 굵기를 만든다(_EMB).
+# no bold face file -> bold made by smearing the same face horizontally (_EMB)
 BOLD_CANDIDATES = [
     os.environ.get("TTF_PATH_BOLD", ""),
     os.path.join(_HERE, "..", "fonts", "timesbd.ttf"),
@@ -49,7 +46,7 @@ class Font:
         self.embolden = False
         if path is None and bold:
             path = _pick(BOLD_CANDIDATES)
-            if not path:                 # 굵은 자형 파일이 없으면 합성한다
+            if not path:                 # bold synthesised when there is no bold file
                 path, self.embolden = _pick(CANDIDATES), True
         path = path or _pick(CANDIDATES)
         if not path:
@@ -62,7 +59,7 @@ class Font:
         self._hmtx()
         self._cache = {}
 
-    # ---- 표 목록 ----
+    # ---- table directory ----
     def _tables(self):
         d = self.d
         num = struct.unpack(">H", d[4:6])[0]
@@ -138,14 +135,14 @@ class Font:
         i = min(g, self.nhm - 1)
         return struct.unpack(">H", self.d[self.hm_off + 4 * i:self.hm_off + 4 * i + 2])[0]
 
-    # ---- 윤곽 ----
+    # ---- outlines ----
     def contours(self, g, depth=0):
-        """글리프 윤곽을 폰트 단위 폴리곤 목록으로. 2차 베지에는 펴서 담는다."""
+        """Glyph outline as a list of polygons in font units; quadratic Béziers flattened"""
         if g >= self.nglyf or self.loca[g] >= self.loca[g + 1] or depth > 4:
             return []
         o = self.tab["glyf"][0] + self.loca[g]
         nc = struct.unpack(">h", self.d[o:o + 2])[0]
-        if nc < 0:                       # 합성 글리프
+        if nc < 0:                       # composite glyph
             polys, p = [], o + 10
             while True:
                 flags, gi = struct.unpack(">HH", self.d[p:p + 4])
@@ -211,10 +208,10 @@ class Font:
             s = e + 1
             if not pts:
                 continue
-            # 시작점을 곡선 위 점으로
+            # start point on the curve
             if not pts[0][2]:
                 on = next((i for i, q in enumerate(pts) if q[2]), None)
-                if on is None:               # 전부 곡선 밖 → 중점 삽입
+                if on is None:               # all points off the curve -> insert midpoint
                     mx = (pts[0][0] + pts[-1][0]) / 2.0
                     my = (pts[0][1] + pts[-1][1]) / 2.0
                     pts = [(mx, my, True)] + pts
@@ -232,11 +229,11 @@ class Font:
                     if nxt[2]:
                         end_pt = (nxt[0], nxt[1])
                         i += 2
-                    else:                      # 곡선 밖 두 점 → 중점이 곡선 위
+                    else:                      # two off-curve points -> midpoint lies on the curve
                         end_pt = ((cur[0] + nxt[0]) / 2.0, (cur[1] + nxt[1]) / 2.0)
                         i += 1
                     x0, y0 = out[-1]
-                    for k in range(1, 9):      # 2차 베지에 8분할
+                    for k in range(1, 9):      # quadratic Bézier in 8 segments
                         t = k / 8.0
                         u = 1 - t
                         out.append((u * u * x0 + 2 * u * t * cur[0] + t * t * end_pt[0],
@@ -244,9 +241,9 @@ class Font:
             polys.append(out)
         return polys
 
-    # ---- 래스터 ----
+    # ---- raster ----
     def glyph(self, ch, size):
-        """(폭, 높이, 원점오프셋x, 원점오프셋y(위로), 알파맵) 을 캐시해 돌려준다."""
+        """Returns (width, height, origin offset x, origin offset y (up), alpha map), cached"""
         key = (ch, size)
         if key in self._cache:
             return self._cache[key]
@@ -262,10 +259,10 @@ class Font:
         x0, x1 = int(min(xs)) - 1, int(max(xs)) + 2
         y0, y1 = int(min(ys)) - 1, int(max(ys)) + 2
         w, h = x1 - x0, y1 - y0
-        SS = 3                                  # 초과표본
+        SS = 3                                  # supersampling
         cov = [0] * (w * h)
         for sy in range(h * SS):
-            yy = y1 - (sy + 0.5) / SS           # 위에서 아래로
+            yy = y1 - (sy + 0.5) / SS           # top to bottom
             xsx = []
             for c in polys:
                 for i in range(len(c)):
@@ -293,7 +290,7 @@ class Font:
                         cov[row * w + px // SS] += 1
         m = SS * SS
         alpha = [min(255, 255 * v // m) for v in cov]
-        if self.embolden:               # 가로 1 px 번짐으로 굵기 합성
+        if self.embolden:               # bold synthesised by a 1 px horizontal smear
             wb = w + 1
             nb = [0] * (wb * h)
             for j in range(h):
@@ -313,9 +310,9 @@ class Font:
         return sum(self.glyph(c, size)[5] for c in s)
 
     def text(self, put, x, y, s, size, color):
-        """put(px, py, (r,g,b), alpha) 로 그린다. (x, y) 는 글자 왼쪽 **위**."""
+        """Draw with put(px, py, (r,g,b), alpha); (x, y) = **top** left of the text"""
         pen = float(x)
-        asc = size * 0.75                       # 대문자 윗선 기준 (근사)
+        asc = size * 0.75                       # cap height reference (approximate)
         for ch in s:
             w, h, gx, gy, alpha, aw = self.glyph(ch, size)
             if alpha:

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """
-ParaView 가 뽑은 온도장 낱장에 축(Length/Height)을 Times 로 얹는다.
+Axes (Length/Height) in Times added to the temperature panels written by ParaView
 
-ParaView 의 AxesGrid 는 두께 0 인 단면에서 렌더되지 않으므로 축은 이쪽에서
-그린다. `render_panels.py` 가 남긴 `mapping.txt` 의 평행투영 사상을 그대로
-쓰므로 눈금이 온도장과 정확히 맞는다.
+- ParaView's AxesGrid does not render on a zero-thickness slice -> axes drawn here
+- Parallel projection mapping from `mapping.txt` (written by `render_panels.py`) -> ticks match the field exactly
 
-    TEXT_SIZE=38 python3 cfd/post/panel_axes.py <패널디렉터리>   (Fig 2)
+    TEXT_SIZE=38 python3 cfd/post/panel_axes.py <panel_dir>   (Fig 3)
 
-`<패널디렉터리>/raw/*.png` (축 없는 원본) 하나마다 `<패널디렉터리>/<같은 이름>.png` (축 포함) 를 만든다. 그림 안에는
-축과 눈금만 두고, 제목·형식명·시각은 넣지 않는다 (사용자가 배치한다).
+- For each `<panel_dir>/raw/*.png` (no axes) -> `<panel_dir>/<same name>.png` (with axes)
+- Axes and ticks only; titles, form names and times added when the figure is assembled
 """
 import glob
 import math
@@ -20,16 +19,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import plotlib as P                                            # noqa: E402
 import pngio                                                   # noqa: E402
 
-# 여백은 글자 크기에 비례시킨다. 글자만 키우면 축 라벨이 잘린다.
+# margins proportional to the text size (larger text alone would cut the axis labels)
 _TS = float(os.environ.get("TEXT_SIZE", "22"))
-ML, MR = int(4.4 * _TS), int(1.1 * _TS)   # 왼쪽에 Height 축, 오른쪽 여백
-MT, MB = int(1.7 * _TS), int(3.6 * _TS)   # 위에 Height 제목, 아래에 Length 축
+ML, MR = int(4.4 * _TS), int(1.1 * _TS)   # Height axis on the left, right margin
+MT, MB = int(1.7 * _TS), int(3.6 * _TS)   # Height title on top, Length axis below
 AXC = (25, 25, 30)
 TXC = (20, 20, 25)
 TICK = int(os.environ.get("TICK_LEN", "5"))
 P.TEXT_SIZE = _TS
-# 수정본(K29): OUTER_AXES=1 이면 바깥 칸에만 축. 낱장 이름 <열>_t<행>.png 에서 열 순서는 COLS
-# (기본 A,B,C — 첫 열만 세로축), 행은 t 번호(가장 큰 번호 = 아래 행만 가로축).
+# OUTER_AXES=1: axes on the outer panels only; panel name <column>_t<row>.png, column order COLS
+# (default A,B,C — vertical axis on the first column only), row = t number (largest = bottom row, horizontal axis only there)
 OUTER = os.environ.get("OUTER_AXES", "") == "1"
 COLS = os.environ.get("COLS", "A,B,C").split(",")
 AX_LW = int(os.environ.get("AX_LW", "1"))
@@ -38,7 +37,7 @@ ZT_N = int(os.environ.get("ZTICK_N", "5"))
 
 
 def nice_ticks(a, b, target=7):
-    """1·2·5 계열 간격으로 눈금을 고른다."""
+    """Tick spacing from the 1-2-5 series"""
     span = b - a
     raw = span / max(target, 2)
     mag = 10.0 ** math.floor(math.log10(raw))
@@ -80,10 +79,10 @@ def compose(src, dst, mp, x_axis=True, y_axis=True):
     cx, cz, ppm = mp["cx"], mp["cz"], mp["ppm"]
     x0, x1 = mp["xlim"]
     z0, z1 = mp["zlim"]
-    ox, oz = mp.get("origin", [0.0, 0.0])   # 눈금 0 으로 삼을 세계좌표
+    ox, oz = mp.get("origin", [0.0, 0.0])   # world coordinates taken as tick 0
 
     cv = P.Canvas(ml + W + MR, MT + H + mb, (255, 255, 255))
-    # 온도장 붙이기
+    # paste the temperature field
     for y in range(H):
         s = y * W * 3
         o = ((MT + y) * cv.w + ml) * 3
@@ -95,8 +94,8 @@ def compose(src, dst, mp, x_axis=True, y_axis=True):
     def PY(Z):
         return MT + H / 2.0 - (Z - cz) * ppm
 
-    ax_y = MT + H          # 가로축 위치 (그림 아래변)
-    ax_x = ml              # 세로축 위치 (그림 왼변)
+    ax_y = MT + H          # horizontal axis position (bottom edge of the image)
+    ax_x = ml              # vertical axis position (left edge of the image)
     if y_axis:
         cv.line(ax_x, MT, ax_x, ax_y, AXC, lw=AX_LW)
     if x_axis:
@@ -116,7 +115,7 @@ def compose(src, dst, mp, x_axis=True, y_axis=True):
             cv.line(ax_x - TICK, y, ax_x, y, AXC, lw=AX_LW)
             s = fmt(v, zs)
             cv.text(ax_x - TICK - 4 - cv.text_w(s), y - cv.cap_h() / 2.0, s, TXC)
-        # 세로축 제목은 회전 글꼴이 없으므로 축 위쪽에 가로로 둔다.
+        # no rotated font -> vertical axis title placed horizontally above the axis
         cv.text(2, 3, "Height (m)", TXC)
     cv.save(dst)
 

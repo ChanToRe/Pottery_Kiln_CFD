@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-케이스 여러 개를 cfd/run_case.sh 로 푸는 간단한 대기열. 동시에 쓰는 MPI 프로세스 합이 budget 을
-넘지 않게 앞에서부터 띄운다 (물리 코어 10 · 스레드 20 · 메모리 7 GB 기계 기준 기본 16).
+Simple queue that solves several cases with cfd/run_case.sh
 
-    python3 cfd/checks/case_queue.py <budget> <케이스>...      분할 수는 각 케이스 decomposeParDict 에서
-진행 기록: Results/checks/queue.log
+- Cases started in order so that the total number of MPI processes stays within budget
+  (default 16 for a machine with 10 physical cores, 20 threads, 7 GB memory)
+
+    python3 cfd/checks/case_queue.py <budget> <case>...      subdomains from each case's decomposeParDict
+- Progress log: Results/checks/queue.log
 """
 import os
 import re

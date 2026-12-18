@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Results/geometry/ 에 다시 만든 STL 을 mesh/stl/ (계산에 쓴 STL) 과 대조한다.
+Compare the STL rebuilt in Results/geometry/ with mesh/stl/ (STL used in the computations)
 
     python3 mesh/verify_stl.py
 
-stl_manifest.csv 의 각 행마다 Results/geometry/<생성기>/ 의 같은 이름 파일을 찾아
-  ① md5 가 같으면 "동일"
-  ② 다르면 꼭짓점 좌표를 수치로 비교한다. 꼭짓점이 1e-9 m 안에서 같고
-     차이가 면 법선(facet normal)뿐이면 "꼭짓점 동일(법선 수치잡음)" 이다.
-     법선은 snappyHexMesh·축소모델 어느 쪽도 읽지 않는다.
-그 밖에는 "불일치" 로 보고하고 종료코드 1 을 돌려준다.
+- For each row of stl_manifest.csv, the file of the same name in Results/geometry/<generator>/
+  - same md5 -> identical
+  - otherwise vertex coordinates compared numerically: vertices equal within 1e-9 m and only the facet
+    normals differ -> identical vertices (numerical noise in the normals);
+    normals are read neither by snappyHexMesh nor by the reduced-order model
+  - anything else -> mismatch, exit code 1
 """
 import csv
 import hashlib

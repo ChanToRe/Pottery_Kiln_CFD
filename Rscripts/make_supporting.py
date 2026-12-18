@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-수정 원고의 보충자료 S1–S8 Table (xlsx) 을 계산 결과 파일에서 만든다. 값은 손으로 옮기지 않는다.
+Supporting tables S1–S8 (xlsx) of the article, made from the result files (values not copied by hand)
 
     env/doc/bin/python Rscripts/make_supporting.py
-출력: Results/supporting/S<n>_Table.xlsx  (S1 Fig 는 Rscripts/S1_Fig.R)
+- Output: Results/supporting/S<n>_Table.xlsx  (S1 Fig: Rscripts/S1_Fig.R)
 
-  S1 classification      ← Results/rom/value_classes.csv (2-2o)
-  S2 interval calibration← Results/rom/rom_phi.csv
-  S3 report table        ← Results/rom/sensitivity.txt 의 〈표 4〉 대조 (2-2l)
-  S4 sensitivity         ← Results/rom/sensitivity_cases.csv, sensitivity.txt (2-2e·h·i·j·k·l·m·n)
-  S5 CFD checks          ← Results/checks/convergence/{mesh_quality,convergence}.csv, limiter_swap/요약.txt (2-2c, K19)
-  S6 grid / time step    ← Results/checks/grid_steady.csv, summary_2-2abd.txt, flame_penetration_max.csv (2-2a·b)
-  S7 operating points    ← Results/checks/oppoint.csv (2-2d)
-  S8 energy balance      ← Results/rom/energy_audit.txt, energy_audit_series.csv (2-2f·g)
+  S1 classification      <- Results/rom/value_classes.csv
+  S2 interval calibration<- Results/rom/rom_phi.csv
+  S3 report table        <- Results/rom/sensitivity.txt (comparison with Table 4 of the report)
+  S4 sensitivity         <- Results/rom/sensitivity_cases.csv, sensitivity.txt
+  S5 CFD checks          <- Results/checks/convergence/{mesh_quality,convergence}.csv, limiter_swap/요약.txt
+  S6 grid / time step    <- Results/checks/grid_steady.csv, summary_2-2abd.txt, flame_penetration_max.csv
+  S7 operating points    <- Results/checks/oppoint.csv
+  S8 energy balance      <- Results/rom/energy_audit.txt, energy_audit_series.csv
 """
 import csv
 import os
@@ -185,7 +185,7 @@ def s4():
     for r in rows(R("Results", "rom", "sensitivity_cases.csv")):
         note = "one interval at the fully open limit" if r["notes"].strip() else ""
         data.append([LABEL[r["id"]]] + [num(r[k], 4 if k == "phi_52_78" else 2) for k in keys] + [note])
-    # 소성 범위 판정 (2-2i)
+    # firing band check
     L = sens_txt()
     i = next(k for k, l in enumerate(L) if l.startswith("2-2i"))
     band = []
@@ -224,7 +224,7 @@ def s5():
             tdata.append([name, kind, int(r["iters"]), num(r["t_end"], 2)] + [num(r[f + "_median"], 6) for f in ("Ux", "Uy", "Uz", "h", "p_rgh", "k", "epsilon")]
                          + [num(r["continuity_global_max"], 9), num(r["cum_continuity"], 6), num(r["courant_max"], 1),
                             int(float(r["limiter_cells_max"]))])
-    # K19: 리미터 바꿔 풀기
+    # temperature limiter swapped (limiter_swap.sh)
     lim = []
     for l in open(R("Results", "checks", "limiter_swap", "요약.txt")):
         m = re.match(r"\s+(A_L065|A_nolim|B_L065|B_lim|C_L065) \(.*?\)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+) \(\s*([\d.]+)%\)\s+(\S+)\s+(\d+)\s+(\d+)", l)

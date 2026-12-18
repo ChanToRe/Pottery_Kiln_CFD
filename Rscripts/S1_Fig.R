@@ -1,6 +1,6 @@
-# S1 Fig — CFD 잔차 이력 (2-2c, E-06). 원고에 쓴 기본 격자 6 건(정상 3, 비정상 3).
-#   자료: Results/checks/convergence/residuals_{steady,transient}_<M>.csv (cfd/checks/convergence_summary.py)
-#   출력: Results/supporting/S1_Fig.{tif,jpg}  (7.5 in, 600 dpi)
+# S1 Fig — residual histories of the CFD computations: the six base-grid runs of the article (3 steady, 3 transient)
+#   data:   Results/checks/convergence/residuals_{steady,transient}_<M>.csv (cfd/checks/convergence_summary.py)
+#   output: Results/supporting/S1_Fig.{tif,jpg}  (7.5 in, 600 dpi)
 library(ggplot2)
 library(here)
 

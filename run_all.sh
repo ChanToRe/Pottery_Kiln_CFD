@@ -1,27 +1,29 @@
 #!/bin/bash
-# 이 저장소만으로 논문(수정본)의 계산 전체를 처음부터 다시 한다.
+# Whole computation of the article (revised version) from scratch, with this repository only
 #
-#   bash run_all.sh               전부 (20 코어 기준 약 13 시간 — 수치 점검이 절반 이상)
-#   bash run_all.sh <단계> …      골라서
+#   bash run_all.sh               all steps (about 13 h on 20 cores; numerical checks more than half)
+#   bash run_all.sh <step> …      selected steps
 #
-# 단계 (이 순서로 의존한다)
-#   geometry      STL 풀기·생성기로 다시 만들어 대조   mesh/make_stl.sh             ~10초
-#   mesh          CFD 격자 (3 형식)                    mesh/make_mesh.sh            ~30초
-#   steady        정상상태 보정 CFD                    cfd/run_steady.sh            ~30분 (3개 동시)
-#   transient     비정상 냉시동 CFD                    cfd/run_transient.sh         ~30분 (3개 동시)
-#   transient-np  같은 계산의 병렬 분할 4·8·10 판       cfd/run_transient_np.sh      ~100분
-#   cfd-post      1,000 ℃ 면 침투·45 s 까지 최대 거리   cfd/post/*.py                ~1분
-#   rom           축소모델 전 분석·민감도·에너지 수지   rom/run_rom.sh               ~90분
-#   checks        수치 점검 (격자, 시간 간격, 조업점,    cfd/checks/*                 ~8시간
-#                 온도 리미터 바꿔 풀기, 수렴·보존 정리)
-#   figures       그림 낱장·그래프                     Rscripts/make_figures.sh     ~30분
-#   supporting    S1–S8 Table, S1 Fig                  Rscripts/make_supporting.py, S1_Fig.R
-#   logs          계산 로그를 Results/logs 에 보관      cfd/archive_logs.sh
-#   verify        원고(수정본) 수치와 대조              verify.py
-#   clean         만들어진 산출물을 지운다 (기본 단계에는 없다)
+# Steps (each depends on the ones before)
+#   geometry      unpack STL, rebuild with the generators, compare      mesh/make_stl.sh             ~10 s
+#   mesh          CFD grids (3 forms)                                   mesh/make_mesh.sh            ~30 s
+#   steady        steady calibration CFD                                cfd/run_steady.sh            ~30 min (3 at once)
+#   transient     transient cold-start CFD                              cfd/run_transient.sh         ~30 min (3 at once)
+#   transient-np  same computation with 4, 8, 10 subdomains             cfd/run_transient_np.sh      ~100 min
+#   cfd-post      penetration of the 1,000 ℃ isotherm, maximum in 45 s  cfd/post/*.py                ~1 min
+#   rom           reduced-order model: analyses, sensitivity, balance   rom/run_rom.sh               ~90 min
+#   checks        numerical checks (grid, time step, operating points,  cfd/checks/*                 ~8 h
+#                 temperature limiter swapped, convergence and conservation)
+#   figures       figure panels and graphs                              Rscripts/make_figures.sh     ~30 min
+#   supporting    S1–S8 Table, S1 Fig                                   Rscripts/make_supporting.py, S1_Fig.R
+#   logs          logs archived in Results/logs                         cfd/archive_logs.sh
+#   verify        comparison with the values of the article             verify.py
+#   clean         removes computed outputs (not in the default steps)
 #
-# CFD 를 다시 풀지 않고 축소모델 이후만 확인하려면: bash run_all.sh geometry rom figures verify
-# (보정은 Results/logs 에 보관한 정상상태 로그를 읽는다.)
+# - Without solving the CFD again, reduced-order model onwards: bash run_all.sh geometry rom verify
+#   (calibration reads the steady logs archived in Results/logs)
+# - Figures redrawn with bash Rscripts/make_figures.sh geometry, rom, graphs in turn; the CFD panels of Fig 3
+#   (make_figures.sh cfd) need the transient results — without them the step fails and deletes the deposited panels
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/paths.sh"
 cd "$HERE"
@@ -67,7 +69,7 @@ for s in $STEPS; do
     verify)    step verify    python3 verify.py ;;
     clean)
       echo "################ clean"
-      # 저장소에 올리는 산출물(Results/ 의 그림·표·요약, Results/logs)은 git 으로 되돌릴 수 있다.
+      # deposited outputs (figures, tables and summaries in Results/, Results/logs) can be restored with git
       rm -rf Results/cfd/np Results/checks/{grid,courant,oppoint,limiter_swap} Results/geometry Results/run mesh/stl
       find . -path ./env -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
       for C in mesh/?_L065 ; do rm -rf "$C"/constant "$C"/log.*; done

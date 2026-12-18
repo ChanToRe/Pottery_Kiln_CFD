@@ -1,39 +1,38 @@
 """
-삼국시대 토기가마(등요) 내부공간 파라메트릭 3D 모델러
-(원 파일명 mesh/kiln_gen.py — rev4 생성기의 공용 함수)
-- OpenFOAM(snappyHexMesh)용 STL 생성기
-- 모델링 대상은 '가마 구조체'가 아니라 '내부 유동영역(fluid domain)'의 경계면이다.
+Parametric 3D modeller of the interior of Three Kingdoms period pottery kilns (shared functions of the rev4 generator)
 
-좌표계: x = 가마 주축(화구→연도, 오름 방향), y = 좌우, z = 연직 상방. 단위 m.
+- STL generator for OpenFOAM (snappyHexMesh)
+- Modelled: boundary of the internal flow region (fluid domain), not the kiln structure
+- Coordinates: x = kiln axis (firemouth -> flue, upward), y = lateral, z = vertical upward; m
 """
 import numpy as np
 
 # ----------------------------------------------------------------------------
-# 단면 형상: 평바닥 + 초타원(superellipse) 아치 천장
+# section: flat floor + superelliptic arch roof
 # ----------------------------------------------------------------------------
-N_ARCH = 64      # 아치부 분할수
-N_FLOOR = 16     # 바닥부 분할수
+N_ARCH = 64      # number of arch divisions
+N_FLOOR = 16     # number of floor divisions
 N_RING = N_ARCH + N_FLOOR
 
 
 def section_ring(width, height, n_exp=2.4):
-    """국소좌표 (u=좌우, v=상방)에서 닫힌 단면 폴리곤 반환. shape (N_RING, 2)"""
+    """Closed section polygon in local coordinates (u = lateral, v = upward); shape (N_RING, 2)"""
     a, b = width / 2.0, height
-    phi = np.linspace(0.0, np.pi, N_ARCH, endpoint=False)   # 우측 바닥 -> 좌측 바닥
+    phi = np.linspace(0.0, np.pi, N_ARCH, endpoint=False)   # right floor -> left floor
     u = a * np.sign(np.cos(phi)) * np.abs(np.cos(phi)) ** (2.0 / n_exp)
     v = b * np.abs(np.sin(phi)) ** (2.0 / n_exp)
     arch = np.column_stack([u, v])
-    # 바닥: 좌측(-a) -> 우측(+a), 양 끝점은 아치와 중복되지 않게
+    # floor: left (-a) -> right (+a), end points not duplicating the arch
     t = np.linspace(0.0, 1.0, N_FLOOR + 2)[1:-1]
     floor = np.column_stack([-a + 2 * a * t, np.zeros_like(t)])
     return np.vstack([arch, floor])
 
 
 # ----------------------------------------------------------------------------
-# 삼각형 생성
+# triangles
 # ----------------------------------------------------------------------------
 def tube_tris(rings):
-    """링 사이 측면 삼각형. 반환: (K,3,3)"""
+    """Side triangles between rings; returns (K,3,3)"""
     ns, nr, _ = rings.shape
     tris = []
     for i in range(ns - 1):
@@ -46,7 +45,7 @@ def tube_tris(rings):
 
 
 def cap_tris(ring, flip=False):
-    """단면 폴리곤을 중심점 팬 삼각분할로 막음"""
+    """Section polygon closed by a fan triangulation around its centre"""
     c = ring.mean(axis=0)
     nr = len(ring)
     tris = []
@@ -62,7 +61,7 @@ def signed_volume(tris):
 
 
 def check_watertight(*tri_sets):
-    """모든 에지가 정확히 2번 등장하는지(닫힌 2-manifold) 확인"""
+    """Check that every edge appears exactly twice (closed 2-manifold)"""
     allt = np.vstack(tri_sets)
     V = np.round(allt.reshape(-1, 3), 6)
     uniq, inv = np.unique(V, axis=0, return_inverse=True)
@@ -75,7 +74,7 @@ def check_watertight(*tri_sets):
 
 
 # ----------------------------------------------------------------------------
-# STL 출력
+# STL output
 # ----------------------------------------------------------------------------
 def _stl_solid(name, tris):
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
@@ -95,7 +94,7 @@ def _stl_solid(name, tris):
 
 
 def write_stl(path, regions):
-    """regions: dict[name] = (K,3,3). snappyHexMesh용 multi-solid ASCII STL"""
+    """regions: dict[name] = (K,3,3); multi-solid ASCII STL for snappyHexMesh"""
     with open(path, "w") as f:
         for name, tris in regions.items():
             f.write(_stl_solid(name, tris) + "\n")

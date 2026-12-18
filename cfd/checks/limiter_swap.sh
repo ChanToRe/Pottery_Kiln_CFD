@@ -1,25 +1,24 @@
 #!/bin/bash
-# 2-1b 점검: 정상상태 보정 해에서 온도 리미터(limitTemperature 2,600 K)가 보정값과 연료에 주는 영향.
+# Check: effect of the temperature limiter (limitTemperature 2,600 K) of the steady calibration on the calibration values and the fuel
+# - A_L065 has the limiter (cells clipped at the limit remain); B_L065 has none (local temperature above 2,600 K)
+# - the two forms swapped and continued from the present solution:
+#     A_nolim : limitT removed from A_L065            (as B)
+#     B_lim   : limitT of C_L065 added to B_L065     (as A)
+# - then calibration -> φ back-calculation -> fuel of each form for three cases (base, A_nolim, B_lim)
+# - calibration mean in all three cases as in rom/calibrate.py: last 2,000 iterations (cut by the iteration number of the log)
+# - cases/*_steady and rom/ not touched; output: Results/checks/limiter_swap/
 #
-# A_L065 는 리미터가 있고(상한에 잘리는 셀이 남는다) B_L065 는 리미터가 없다(국소 온도가 2,600 K 를 넘는다).
-# 두 형식을 서로의 조건으로 바꿔 지금 해에서 이어 푼다.
-#   A_nolim : A_L065 에서 limitT 를 뺀다            (B 와 같은 처리)
-#   B_lim   : B_L065 에 C_L065 의 limitT 를 더한다   (A 와 같은 처리)
-# 그다음 축소모델 보정 → φ 역산 → 형식별 연료를 세 경우(base·A_nolim·B_lim)로 계산한다.
-# 보정 평균은 세 경우 모두 rom/calibrate.py 그대로 마지막 2,000 회(로그의 반복 번호로 자른다)다.
-# cases/*_steady 와 rom/ 은 건드리지 않는다. 산출물: Results/checks/limiter_swap/
-#
-#   bash cfd/checks/limiter_swap.sh          (CFD 2 건 병렬 약 15분 + 축소모델 3 건 병렬 약 25분)
+#   bash cfd/checks/limiter_swap.sh          (2 CFD runs in parallel, about 15 min + 3 reduced-order runs in parallel, about 25 min)
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 source "$ROOT/paths.sh"
 kiln_openfoam || exit 1
 OUT="$ROOT/Results/checks/limiter_swap"
-EXTRA=6000                      # 이어 풀 반복 수
+EXTRA=6000                      # iterations to continue
 mkdir -p "$OUT"
 
-prep() {  # prep <원본 케이스> <새 이름>
+prep() {  # prep <source case> <new name>
   local SRC="$(kiln_case steady $1)" DST="$OUT/$2"
   local LAST
   LAST=$(ls "$SRC" | grep -E '^[0-9]+$' | sort -g | tail -1)
@@ -48,7 +47,7 @@ solve() {
     && reconstructPar -latestTime > log.reconstruct 2>&1
   local RC=$?
   rm -rf processor*
-  # rom/calibrate.py 의 입력 지문 검사용 (cfd/run_case.sh 와 같은 목록)
+  # for the input fingerprint check of rom/calibrate.py (same list as cfd/run_case.sh)
   md5sum 0/* constant/g constant/thermophysicalProperties constant/turbulenceProperties \
          system/* constant/polyMesh/{points,faces,owner,neighbour,boundary} > log.inputs.md5
   echo "$1 rc=$RC"; return $RC
@@ -57,7 +56,7 @@ solve A_nolim & P1=$!
 solve B_lim & P2=$!
 wait $P1 && wait $P2
 
-romtree() {  # romtree <이름> <A 케이스> <B 케이스>
+romtree() {  # romtree <name> <case A> <case B>
   local T="$OUT/rom_$1"
   mkdir -p "$T/Results/rom" "$T/steady"
   cp -r "$ROOT/rom" "$T/"; rm -rf "$T/rom/__pycache__"

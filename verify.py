@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""다시 계산한 결과를 논문(수정본)에 적은 값과 대조한다.
+"""
+Compare a rerun with the values given in the article (revised version)
 
-    python3 verify.py            (run_all.sh 의 마지막 단계)
+    python3 verify.py            (last step of run_all.sh)
 
-1부  논문의 수치 — 본문·표·보충자료에 적은 값을 산출물에서 다시 읽어 허용오차 안인지 본다.
-     축소모델 값은 반올림 자릿수까지, CFD 에서 온 값은 계산 기계·병렬 분할에 따른 차이를 보아
-     넉넉히 (아래 각 항목의 tol). 형식 C 의 1,000 ℃ 면 침투는 분할 4·6·8·10 판의 범위로 본다.
-2부  저장소에 올린 산출물 — Results/ 의 표·요약(csv·txt)을 git 에 올린 판과 숫자 단위로 비교해
-     가장 큰 상대 차이를 보인다 (참고 — 판정은 1부).
-판정이 하나라도 실패면 종료 코드 1.
+- Part 1  numbers of the article — values of the text, tables and supporting information read again from the outputs,
+          checked against tolerances: reduced-order model to the rounding digits; values from CFD more loosely
+          (differences between machines and decompositions; tol of each item below); penetration of the 1,000 ℃
+          isotherm in form C as the range over 4, 6, 8, 10 subdomains
+- Part 2  deposited outputs — tables and summaries in Results/ (csv, txt) compared number by number with the
+          version in git, largest relative difference shown (for reference; the verdict is part 1)
+- Exit code 1 if any check fails
 """
 import csv
 import os
@@ -111,7 +113,7 @@ def part2():
     print("\n" + "=" * 96 + "\n2부 저장소에 올린 산출물과 비교 (참고)\n" + "=" * 96)
     try:
         listed = subprocess.check_output(["git", "-C", ROOT, "ls-files", "Results"], text=True).split()
-    except Exception as e:  # git 이 없거나 zip 으로 받은 경우
+    except Exception as e:  # no git, or downloaded as a zip
         print("  git 판을 읽지 못해 건너뛴다: %s" % e)
         return
     for f in listed:

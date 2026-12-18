@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-STL 에서 축소모델 입력 형상량을 추출한다 (순수 Python, numpy 없음).
+Geometric inputs of the reduced-order model, extracted from the STL surfaces (pure Python, no numpy)
 
-축소모델이 필요로 하는 것은 격자가 아니라 몇 개의 적분량뿐이다.
-  - 내용적 V
-  - 화구·연도 개구면적
-  - 연돌고 H (부력 통풍의 구동 높이)
-  - 구간별 습윤면적 A_zone  ← A/B/C 형식차가 들어오는 자리
-
-구간 분할은 형상 생성기(mesh/rev4_builder.py, kiln_geometry.py)의 축방향 정거장을 그대로 쓴다.
-    x < -1.60           화구(stoke)
-    -1.60 <= x < 0      연소부(comb)     ← h_step/h_drop 이 작용하는 구간
-    0 <= x < x(P1)      소성부(ware)
-    x >= x(P1)          연도(flue)
+- Needed: a few integral quantities, not a grid
+  - internal volume V
+  - opening areas of the firemouth and the flue
+  - stack height H (driving height of the buoyant draught)
+  - wetted area A_zone of each zone (where forms A/B/C differ)
+- Zones: the axial stations of the geometry generator (mesh/rev4_builder.py, kiln_geometry.py)
+    x < -1.60           firemouth (stoke)
+    -1.60 <= x < 0      firebox (comb)       <- h_step / h_drop act here
+    0 <= x < x(P1)      ware chamber (ware)
+    x >= x(P1)          flue
 """
 import math
 import os
@@ -20,8 +19,8 @@ import os
 STL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mesh", "stl")
 
 SLOPE_DEG = 15.0
-L_COMB = 1.60          # 연소부 길이
-APRON = 1.30           # 화구 터널 길이
+L_COMB = 1.60          # firebox length
+APRON = 1.30           # firemouth tunnel length
 ZONES = ("stoke", "comb", "ware", "flue")
 
 
@@ -52,7 +51,7 @@ def _cross(a, b):
 
 
 def tri_area_normal(t):
-    """삼각형 면적과 (정규화 안 된) 법선"""
+    """Triangle area and (non-normalised) normal"""
     (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = t
     n = _cross((x1 - x0, y1 - y0, z1 - z0), (x2 - x0, y2 - y0, z2 - z0))
     a = 0.5 * math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2)
@@ -64,7 +63,7 @@ def centroid(t):
 
 
 def signed_volume(tris):
-    """발산정리: V = (1/6) Σ v0 · (v1 × v2)"""
+    """Divergence theorem: V = (1/6) Σ v0 · (v1 × v2)"""
     s = 0.0
     for (a, b, c) in tris:
         n = _cross(b, c)
@@ -73,10 +72,10 @@ def signed_volume(tris):
 
 
 def cross_section_area(walls, x0, tol=1e-4):
-    """평면 x=x0 로 자른 단면적. 노드 간 축방향 복사 교환면이다.
+    """Cross-section area cut by the plane x = x0 (axial radiative exchange area between nodes)
 
-    잘린 선분을 끝점으로 이어 폐곡선을 만든 뒤 신발끈 공식으로 면적을 낸다.
-    (법선 x 성분의 부호로 방향을 통일하는 방법은 측벽에서 nx≈0 이라 실패한다.)
+    - Cut segments joined end to end into a closed curve; area by the shoelace formula
+    - Orienting by the sign of the normal x component fails on the side walls (nx ≈ 0)
     """
     segs = []
     for t in walls:
@@ -98,7 +97,7 @@ def cross_section_area(walls, x0, tol=1e-4):
     def near(a, b):
         return abs(a[0] - b[0]) < tol and abs(a[1] - b[1]) < tol
 
-    # 최대 폐곡선 하나를 잇는다
+    # join the largest closed curve
     loop = list(segs.pop(0))
     changed = True
     while changed and segs:
@@ -126,14 +125,13 @@ def cross_section_area(walls, x0, tol=1e-4):
 
 
 def extract(model, stl_dir=STL_DIR, seg_m=None):
-    """model 예: 'A_L065' → 축소모델 입력 dict
+    """Model name, e.g. 'A_L065' → input dict of the reduced-order model
 
-    seg_m 을 주면 소성부를 그 길이(m)에 가깝게 축방향으로 쪼개
-    zone_area 에 'ware1'..'wareN' 으로 넣는다. 소성실 안에서 어느 구간이
-    소성 온도에 닿는지 보려면 축방향 해상도가 필요하다.
-    seg_m=None 이면 'ware' 하나로 둔다 (기존 동작).
+    - seg_m given: ware chamber split axially into lengths close to seg_m [m],
+      stored in zone_area as 'ware1'..'wareN' (axial resolution to see which segment reaches firing temperature)
+    - seg_m=None: a single zone 'ware' (original behaviour)
     """
-    # 'B_L065' -> 6.5 m. 'B_L065_S2'(계단 2단) 처럼 접미사가 붙을 수 있다.
+    # 'B_L065' -> 6.5 m; a suffix is possible, e.g. 'B_L065_S2' (2 steps)
     L_fire = int(model.split("_L")[1][:3]) / 10.0
     path = os.path.join(stl_dir, "kiln_%s.stl" % model)
     s = read_stl(path)
@@ -144,7 +142,7 @@ def extract(model, stl_dir=STL_DIR, seg_m=None):
     def area(tris):
         return sum(tri_area_normal(t)[0] for t in tris)
 
-    # 개구부 도심 (연돌고 산정용)
+    # centroids of the openings (for the stack height)
     def area_centroid(tris):
         tot, cz = 0.0, 0.0
         for t in tris:
@@ -156,12 +154,12 @@ def extract(model, stl_dir=STL_DIR, seg_m=None):
     A_in, z_in = area_centroid(inlet)
     A_out, z_out = area_centroid(outlet)
 
-    # 축방향 정거장
-    # 연도는 P1 에서 0.30 m 더 간 지점부터 68° 로 솟는다 (mesh/rev4_builder.build)
+    # axial stations
+    # - flue rises at 68° from 0.30 m beyond P1 (mesh/rev4_builder.build)
     x_P1 = (L_fire + 0.30) * math.cos(math.radians(SLOPE_DEG))
     x_fb, x_0 = -L_COMB, 0.0
 
-    # 소성부 축방향 분할 (x 투영 기준). 경사 15° 이므로 실제 축길이는 x/cos15.
+    # axial split of the ware chamber (projected on x); slope 15°, so the length along the axis is x/cos15
     n_ware = 1
     if seg_m:
         n_ware = max(1, int(round(L_fire / seg_m)))
@@ -183,10 +181,10 @@ def extract(model, stl_dir=STL_DIR, seg_m=None):
         else:
             zone_area["flue"] += a
 
-    # 구간별 기체 용적 — 적재량·적재 표면적이 여기서 나온다.
-    # 단면적을 축방향으로 적분한다 (경사 15° 이므로 길이는 x/cos15).
+    # gas volume of each zone -> load mass and load surface area
+    # - cross-section area integrated along the axis (slope 15°, length x/cos15)
     zone_vol = dict((z, 0.0) for z in zone_area)
-    # 연도부는 68° 로 솟아 x 절단이 무의미하다. 형상 제원으로 잡는다.
+    # flue rises at 68°, so cuts at x = const are meaningless; taken from the design dimensions
     FLUE_V = 0.55 * 0.48 * 0.8 * (1.60 / math.sin(math.radians(68.0)))
     nsl = 12
     for j, (za, xa, xb) in enumerate(
@@ -198,13 +196,13 @@ def extract(model, stl_dir=STL_DIR, seg_m=None):
         for i in range(nsl):
             x = xa + (xb - xa) * (i + 0.5) / nsl
             acc += cross_section_area(walls, x)
-        # x=const 절단면은 경사구간에서 비스듬해 면적이 이미 1/cos15 배다.
-        # 따라서 ∫A(x)dx 가 그대로 부피이고, cos 보정을 또 넣으면 안 된다.
+        # - on the slope a cut at x = const is oblique, so its area already includes 1/cos15
+        # - ∫A(x)dx is therefore the volume; no further cos correction
         zone_vol[za] = acc / nsl * (xb - xa)
     zone_vol["flue"] = FLUE_V
-    # 단면 적분은 굽은 구간에서 총량을 10 % 남짓 넘긴다(x=const 절단이 축에
-    # 수직이 아니다). 상대 분포는 쓸 만하므로 **총량을 STL 의 정확한 부피에
-    # 맞춰 정규화**한다. 적재량은 상대 분포로 정해지므로 이걸로 충분하다.
+    # - the section integral exceeds the total by about 10 % in curved parts (cuts at x = const not normal to the axis)
+    # - relative distribution usable -> **total normalised to the exact STL volume**
+    # - load follows from the relative distribution, so this is sufficient
     s = sum(zone_vol.values())
     if s > 0:
         for z in zone_vol:
@@ -219,7 +217,7 @@ def extract(model, stl_dir=STL_DIR, seg_m=None):
         zone_vol=zone_vol,
         ware_keys=ware_keys,
         seg_len=(x_P1 - x_0) / n_ware / math.cos(math.radians(SLOPE_DEG)),
-        A_cross=cross_section_area(walls, x_0 + 0.15),  # 연소실↔소성실 경계 단면
+        A_cross=cross_section_area(walls, x_0 + 0.15),  # firebox-ware chamber boundary section
     )
 
 

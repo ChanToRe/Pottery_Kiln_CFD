@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-종단면 개념도(2-3a, E-25·R-02)의 자료 — 가마 중심면(y = 0)의 바닥·천장선과 주요 치수.
+Data of the longitudinal section (Fig 1): floor and roof lines on the centre plane (y = 0), principal dimensions
 
-형상은 STL 을 만든 생성기(mesh/kiln_geometry.py)의 링 배열에서 그대로 꺼낸다.
-링마다 단면 꼭대기 가운데 점(아치 φ = 90°)이 천장, 바닥 가운데 점이 바닥이다.
-벽은 바닥·천장선을 경로 법선 방향으로 벽 두께(0.35 m)만큼 밀어 낸 띠로 그린다(Fig 1 의
-반투명 벽과 같은 정의 — mesh/render_geometry_panels.py 는 표면 법선 방향).
+- Geometry from the ring arrays of the STL generator (mesh/kiln_geometry.py)
+  - roof: top centre point of each ring (arch φ = 90°); floor: centre point of the floor
+- Wall: band offset from the floor and roof lines along the path normal by the wall thickness (0.35 m)
+  (same definition as the translucent wall of Fig 2; mesh/render_geometry_panels.py uses the surface normal)
 
     python3 mesh/section_data.py
-출력  Results/figures/section/profile_<형식>.csv   (x, z_floor, z_ceil, s — 원점: 화구 앞끝·가장 낮은 바닥)
-      Results/figures/section/dims.csv            (치수 이름, 값, 근거)
+output  Results/figures/section/profile_<form>.csv   (x, z_floor, z_ceil, s — origin: front end of the firemouth, lowest floor)
+        Results/figures/section/dims.csv            (name, value, basis of each dimension)
 """
 import csv
 import math
@@ -23,9 +23,9 @@ import kiln_geometry as K  # noqa: E402
 OUT = os.path.join(ROOT, "Results", "figures", "section")
 WALL_T = 0.35                      # Table 2 t_w
 L_FIRE = 6.5
-FUEL_BOX = (-1.55, -0.05)          # 연료층 x 범위 — cfd/*/system/topoSetDict (z 는 연소부 바닥 ~ 바닥 + 0.35)
-TOP = K.N_ARCH // 2                # 아치 꼭대기 (φ = 90°, u = 0)
-FL = (K.N_ARCH + 7, K.N_ARCH + 8)  # 바닥 점 i = 8·9 (u = ∓a/17) — 평균이 가운데
+FUEL_BOX = (-1.55, -0.05)          # x range of the fuel bed — cfd/*/system/topoSetDict (z from the firebox floor to floor + 0.35)
+TOP = K.N_ARCH // 2                # top of the arch (φ = 90°, u = 0)
+FL = (K.N_ARCH + 7, K.N_ARCH + 8)  # floor points i = 8, 9 (u = ∓a/17); their mean is the centre
 
 
 def profile(form):
@@ -42,13 +42,13 @@ def profile(form):
 def main():
     os.makedirs(OUT, exist_ok=True)
     allp = {f: profile(f) for f in "ABC"}
-    # 원점: 세 형식 공통으로 화구 앞끝(x 최소)·가장 낮은 바닥(z 최소) — Fig 2 축과 같은 기준
+    # origin, common to the three forms: front end of the firemouth (minimum x), lowest floor (minimum z); same as the axes of Fig 3
     x0 = min(min(p[0] for p in pr) for pr in allp.values())
     for f, pr in allp.items():
         z0 = min(p[1] for p in pr)
         with open(os.path.join(OUT, "profile_%s.csv" % f), "w", newline="") as fo:
             w = csv.writer(fo)
-            # nx, nz: 경로 법선(위쪽) — 천장 − 바닥 방향. 벽 띠는 이 방향으로 민다(단차에서도 같은 법선).
+            # nx, nz: path normal (upward), direction roof − floor; wall band offset along it (same normal at the step)
             w.writerow(["x_floor", "z_floor", "x_ceil", "z_ceil", "nx", "nz"])
             for fx, fz, cx, cz in pr:
                 d = math.hypot(cx - fx, cz - fz)

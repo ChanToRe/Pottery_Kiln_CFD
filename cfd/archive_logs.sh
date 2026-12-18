@@ -1,10 +1,11 @@
 #!/bin/bash
-# 계산 로그를 Results/logs/ 에 xz 로 압축해 보관한다 (저장소에 올리는 기록).
+# Logs of all computations compressed with xz into Results/logs/ (the deposited record)
 #   bash cfd/archive_logs.sh
-# 대상: 격자(mesh/<M>/log.*), 기본 케이스(cases/*/log.*), 병렬 분할 재현판(Results/cfd/np/*/log.*),
-#       수치 점검(Results/checks/**/log.*). 경로는 원래 자리를 따른다 (cfd/cases.py 의 archived()):
-#   cases/A_horizontal_unstepped/log.solver      → Results/logs/cases/A_horizontal_unstepped/log.solver.xz
-#   Results/checks/grid/steady/A_L065/log.solver → Results/logs/checks/grid/steady/A_L065/log.solver.xz
+# - Sources: grids (mesh/<M>/log.*), base cases (cases/*/log.*), parallel decompositions (Results/cfd/np/*/log.*),
+#   numerical checks (Results/checks/**/log.*)
+# - Paths follow the original location (archived() in cfd/cases.py):
+#   cases/A_horizontal_unstepped/log.solver      -> Results/logs/cases/A_horizontal_unstepped/log.solver.xz
+#   Results/checks/grid/steady/A_L065/log.solver -> Results/logs/checks/grid/steady/A_L065/log.solver.xz
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/../paths.sh"
 cd "$KILN_ROOT"

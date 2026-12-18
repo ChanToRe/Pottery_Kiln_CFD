@@ -1,37 +1,34 @@
-# 비교 1(연소부 형식)·2(소성부 길이)·3(소성실 단)의 형상 낱장 패널.
+# Geometry panels: firebox forms, ware chamber lengths, steps in the ware chamber
 #   DISPLAY=:0 pvbatch mesh/render_geometry_panels.py      (run_all.sh figures)
-#   원고 Fig 1(형식)·Fig 3(길이)·Fig 5(계단) 의 낱장.
+#   panels of Fig 2 (forms), Fig 4 (lengths) and Fig 7 (steps)
 #
-# 두 겹 표현이다. 안쪽은 유체 영역(= 가마 내부 형상) 불투명, 바깥은 그 면을
-# 법선 방향으로 벽체 두께 0.35 m 만큼 밀어낸 것 반투명.
-#
-# **한 도면 안의 패널은 같은 카메라·같은 축척이다.** 초점과 평행축척을 그 도면의
-# 기준 형상(ANCHOR)에 한 번 고정하고 그 도면의 모든 패널에 그대로 쓴다. 따라서
-# 짧은 가마는 짧게 보인다. 투고본은 도면마다 ANCHOR·SCALE·VIEW 가 다르다
-# (Fig 1 kiln_A_L065·0.37·1600x1120, Fig 3 kiln_B_L085·0.40·1250x1120,
-#  Fig 5 kiln_B_L065·0.37·1600x1120 — Rscripts/make_figures.sh).
-#
-# 글자·범례·축척막대는 넣지 않는다.
+# - two layers: inside the fluid region (= interior of the kiln), opaque; outside that surface moved
+#   along its normal by the wall thickness 0.35 m, translucent
+# - **same camera and scale for all panels of a figure**: focus and parallel scale fixed once on the
+#   reference geometry of the figure (ANCHOR) -> short kilns look short
+# - ANCHOR, SCALE, VIEW per figure (Rscripts/make_figures.sh):
+#   Fig 2 kiln_A_L065, 0.37, 1600x1120; Fig 4 kiln_B_L085, 0.40, 1250x1120; Fig 7 kiln_B_L065, 0.37, 1600x1120
+# - no text, legend or scale bar
 from paraview.simple import *
 import os
 import shutil
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-WALL_T = 0.35                      # 벽체·천장 두께 [m]
-GAS = [0.792, 0.800, 0.310]        # 안쪽 유체 영역
-SHELL = [0.855, 0.882, 0.878]      # 바깥 벽체
+WALL_T = 0.35                      # wall and roof thickness [m]
+GAS = [0.792, 0.800, 0.310]        # inner fluid region
+SHELL = [0.855, 0.882, 0.878]      # outer wall
 SHELL_OPACITY = 0.30
 
-# 카메라 — 화구 쪽 사선. 방향은 세 도면 공통.
-# 기본값은 가장 긴 형상(소성부 8.5 m)에 축척을 맞춘 것이다. 투고본 설정은
-# make_figures.sh 가 도면마다 ANCHOR·SCALE·VIEW 환경변수로 준다.
+# camera — oblique view from the firemouth side; same direction for all three figures
+# - default scale fitted to the longest geometry (ware chamber 8.5 m)
+# - settings of each figure passed by make_figures.sh as ANCHOR, SCALE, VIEW
 ANCHOR = os.environ.get("ANCHOR", "kiln_B_L085")
 CAM = (-0.85, -0.60, 0.42)
 SCALE = float(os.environ.get("SCALE", "0.40"))
 VIEW = [int(v) for v in os.environ.get("VIEW", "2000,1120").split(",")]
 
-# 계단은 소성부 바닥에 있어 오목한 모서리가 많다. 법선을 나눠 밀어내면 면이
-# 서로 파고들어 잔털이 생기므로, 계단 형상만 법선을 평균낸다.
+# steps on the ware chamber floor -> many concave edges; offsetting along split normals makes faces
+# intersect (spikes), so normals averaged for the stepped geometries only
 FEAT_SMOOTH = ["kiln_B_L065_S6", "kiln_B_L065_S12", "kiln_B_L065_S20"]
 
 SETS = [
@@ -47,8 +44,10 @@ SETS = [
 
 
 def walls_only(stem, tmp):
-    """ASCII STL 에서 walls solid 만 떼어 낸다.
-    화구·연도 마구리까지 밀어내면 관 끝이 막힌다."""
+    """Only the walls solid of an ASCII STL
+
+    - offsetting the firemouth and flue end faces as well would close the ends of the tube
+    """
     src = os.path.join(ROOT, "mesh", "stl", stem + ".stl")
     dst = os.path.join(tmp, "walls_%s.stl" % stem)
     keep, out = False, []
@@ -83,7 +82,7 @@ view.CameraParallelProjection = 1
 
 
 def set_camera():
-    """첫 Render 가 ResetCamera 를 소진한다. 그 뒤라야 축척이 남는다."""
+    """The first Render uses up ResetCamera; the scale persists only after it"""
     fx, fy, fz = CAM
     view.CameraFocalPoint = [CX, CY, CZ]
     view.CameraPosition = [CX + fx * SPAN, CY + fy * SPAN, CZ + fz * SPAN]
@@ -95,7 +94,7 @@ def panel(stem, path, tmp):
     inner = STLReader(FileNames=[os.path.join(ROOT, "mesh", "stl", stem + ".stl")])
     di = Show(inner, view)
     di.Representation = "Surface"
-    ColorBy(di, None)              # STL 이 실어온 배열로 칠하지 않는다
+    ColorBy(di, None)              # no colouring by the arrays carried by the STL
     di.DiffuseColor = GAS
     di.AmbientColor = GAS
     di.Ambient = 0.20
@@ -122,7 +121,7 @@ def panel(stem, path, tmp):
     Render()
     set_camera()
     Render()
-    # Quality 는 JPEG 전용이다. PNG 로 저장하면 그 인자를 받지 않는다.
+    # Quality applies to JPEG only; not accepted when saving PNG
     if path.lower().endswith(".jpg"):
         SaveScreenshot(path, view, ImageResolution=VIEW, Quality=95)
     else:
@@ -134,7 +133,7 @@ def panel(stem, path, tmp):
         Delete(p)
 
 
-# ONLY=forms 처럼 주면 그 집합만 다시 뽑는다.
+# e.g. ONLY=forms -> only that set
 _only = [x for x in os.environ.get("ONLY", "").split(",") if x]
 for name, outdir, cases in SETS:
     if _only and name not in _only:
@@ -146,6 +145,6 @@ for name, outdir, cases in SETS:
     for tag, stem in cases:
         fn = "form_%s_3d.png" % tag if name == "forms" else "%s_%s.png" % (name, tag)
         panel(stem, os.path.join(out, fn), tmp)
-    shutil.rmtree(tmp)          # 벽체만 뽑은 중간 STL — 렌더가 끝나면 필요 없다
+    shutil.rmtree(tmp)          # intermediate STL with walls only, not needed after rendering
 
-# view 는 지우지 않는다. 지우면 종료 시 X 연결이 끊겨 SIGABRT 가 난다.
+# view not deleted (deleting it breaks the X connection at exit -> SIGABRT)
